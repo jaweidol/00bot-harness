@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const packageJson = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
+
+if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
+  console.log(`00bot-harness
+
+Usage:
+  00bot <bot-command> [options]
+  00bot gate <delivery-command> [options]
+
+Bot commands:
+  doctor, init, list, design, probe, run, routine-check, transcript-check,
+  lessons, export, audit, autopilot, factory, evolve, deliver, ui, tick, schedule
+
+FactGate commands:
+  init, check, status, version, acceptance, repair, review
+
+Quick start:
+  00bot doctor                                   check your setup and get next steps
+  00bot design --from "triage new issues hourly" --dry-run
+                                                 draft a bot from one sentence
+  00bot probe <bot>                              verify a bot (names and prefixes work)
+  00bot factory --workspace . --goal "..."       plan, build in parallel, verify and review
+  00bot evolve --workspace . --scan-only         check for reproducible failures
+  00bot deliver --run-id ID --merge-branch NAME  fast-forward a local branch to a reviewed candidate
+  00bot ui --workspace .                         open the local software factory console
+  00bot tick --workspace .                       run one queued goal and due routines
+  00bot schedule print --cron --workspace .      print a scheduling template
+  00bot list --json                              any command can emit raw JSON
+
+Run 00bot <command> --help for options, or 00bot gate --help for FactGate.`);
+  process.exit(0);
+}
+
+if (args[0] === "--version" || args[0] === "-V") {
+  console.log(`00bot-harness ${packageJson.version}`);
+  process.exit(0);
+}
+
+const isGateCommand = new Set(["gate", "factgate"]).has(args[0]);
+const executable = isGateCommand
+  ? join(packageRoot, "dist", "cli.js")
+  : join(packageRoot, "runtime", "harness.py");
+const commandArgs = isGateCommand ? args.slice(1) : args;
+
+if (isGateCommand && !existsSync(executable)) {
+  console.error("FactGate is not built. Run `pnpm build` from the 00bot-harness package root.");
+  process.exit(1);
+}
+
+const command = isGateCommand ? process.execPath : "python3";
+const result = spawnSync(command, [executable, ...commandArgs], { stdio: "inherit" });
+
+if (result.error) {
+  console.error(result.error.message);
+  process.exit(1);
+}
+
+process.exit(result.status ?? 1);

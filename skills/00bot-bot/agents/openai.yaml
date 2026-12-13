@@ -1,0 +1,7 @@
+interface:
+  display_name: "00bot Meta-Bot & Fleet Ops"
+  short_description: "Design 4-probe bots, audit routines, and host webhook UI"
+  default_prompt: "Use $00bot-bot to design or 4-probe verify a single-purpose bot, run fleet healthchecks, or configure Make-Bot-UI."
+
+policy:
+  allow_implicit_invocation: true

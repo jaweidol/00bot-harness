@@ -1,0 +1,7 @@
+interface:
+  display_name: "00bot Version & OpenSpec"
+  short_description: "FactGate version registration & OpenSpec lifecycle"
+  default_prompt: "Use $00bot-spec to register a FactGate version or run OpenSpec explore, propose, apply, or archive."
+
+policy:
+  allow_implicit_invocation: true

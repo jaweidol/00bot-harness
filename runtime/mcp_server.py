@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""
+mcp_server.py — Standard Model Context Protocol (MCP) Server for `00bot-harness`.
+Zero third-party dependencies (stdio JSON-RPC 2.0 transport).
+
+Allows ANY MCP-compatible Agent Host — including Claude Code, Claude Desktop, OpenAI Agents SDK,
+OpenAI Codex CLI, Cursor, Windsurf, and Google Antigravity — to natively call `00bot`
+capabilities as native tools:
+  - `00bot_design_bot` (CreateAgent + 4-Part Rubric + Read-Back + 4-Probe Verify)
+  - `00bot_probe_bot` (Run 4-Probe Test-and-Keep evaluation)
+  - `00bot_routine_healthcheck` (Audit fleet routines for token & wake waste)
+  - `00bot_transcript_healthcheck` (Scan fleet transcripts for repeated friction)
+  - `00bot_export_bot` (Export bot to OpenAI, Claude, Cursor, Codex, Grok, and Antigravity formats)
+  - `00bot_record_lesson` (Record or promote TRY -> KEEP lessons)
+  - `00bot_factgate_check` (Validate FactGate lifecycle and evidence gates)
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import audit_bridge
+import factgate_bridge
+import harness
+
+MCP_TOOLS: List[Dict[str, Any]] = [
+    {
+        "name": "00bot_design_bot",
+        "description": (
+            "Design, create, read-back, and 4-probe verify a single-purpose specialist bot following "
+            "00bot's 4-Part Bot Rubric (Job, Explicit Anti-Jobs, Voice, Wake & Silence Rule)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Short bot name (e.g. 'release drafter')"},
+                "job": {"type": "string", "description": "One sentence: what it does each time it wakes"},
+                "anti_jobs": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Explicit anti-jobs: adjacent actions it refuses even when asked",
+                },
+                "voice": {"type": "string", "description": "Distinct voice/tone (never 'helpful assistant')"},
+                "wake": {"type": "string", "description": "Wake trigger (Chat, Cron schedule, or Webhook event)"},
+                "concrete_surface": {"type": "string", "description": "Concrete API, repo, or channel it operates on"},
+                "is_coding": {"type": "boolean", "description": "True to enforce poteto-mode coding bar"},
+                "needs_approval_card": {"type": "boolean", "description": "True to require structured approval card before external writes"},
+            },
+            "required": ["name", "job", "anti_jobs", "voice", "wake"],
+        },
+    },
+    {
+        "name": "00bot_probe_bot",
+        "description": "Run the 4-Probe Test-and-Keep harness verification (Typical, Anti-Job, Approval Card, Quiet Case) on a bot.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "bot_id": {"type": "string", "description": "Bot ID slug (e.g. 'release-drafter')"},
+            },
+            "required": ["bot_id"],
+        },
+    },
+    {
+        "name": "00bot_routine_healthcheck",
+        "description": "Audit all fleet routines for token waste (Too often, Talks when empty, Heavy host, Dead weight, Never acted on) and calculate weekly wakes saved.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "00bot_transcript_healthcheck",
+        "description": "Scan recent fleet transcripts for user friction and propose skills/bots/routines where failures repeat (>=2) or had high cost.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "window_hours": {"type": "integer", "description": "Scan window in hours (default 24)"},
+            },
+        },
+    },
+    {
+        "name": "00bot_export_bot",
+        "description": "Export the provider-neutral bot contract through selected platform adapters.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "bot_id": {"type": "string", "description": "Bot ID slug to export"},
+                "targets": {"type": "array", "items": {"type": "string"}, "description": "Optional target IDs; default all"},
+            },
+            "required": ["bot_id"],
+        },
+    },
+    {
+        "name": "00bot_record_lesson",
+        "description": "Record a persona lesson in the Test-and-Keep ledger (starts as TRY, promotes to KEEP when verified on a second bot).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "bot_id": {"type": "string"},
+                "rule": {"type": "string"},
+                "evidence": {"type": "string"},
+                "status": {"type": "string", "enum": ["TRY", "KEEP"]},
+            },
+            "required": ["bot_id", "rule", "evidence"],
+        },
+    },
+    {
+        "name": "00bot_factgate_check",
+        "description": "Run FactGate evidence-driven lifecycle gate validation on a project workspace to derive its non-overridable stage (planned -> specified -> implemented -> verified -> released) and check Repair Cases.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Path to project workspace"},
+                "init_if_missing": {"type": "boolean", "description": "Initialize .factgate layout if missing"},
+            },
+            "required": ["workspace"],
+        },
+    },
+    {
+        "name": "00bot_audit_router",
+        "description": "Inspect a target workspace's top-level traits and return the integrated 00bot-audit (12 subcommands) and 00bot-copy (4 subcommands) routing menu, Mode R / Mode W-Doc permission gates, and FactGate handoff map.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Path to target workspace (default: current directory)"},
+            },
+        },
+    },
+    {
+        "name": "00bot_audit_governance",
+        "description": "Run 00bot-audit's deterministic verify_governance validator on a workspace (SKILL.md frontmatter/body budget, agents/openai.yaml sidecars, Markdown relative links & 1-hop reference topology, and DESIGN.json token layers).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Path to target workspace"},
+            },
+            "required": ["workspace"],
+        },
+    },
+    {
+        "name": "00bot_scan_artifacts",
+        "description": "Run 00bot-audit's bounded read-only O_NOFOLLOW filesystem & artifact-pipeline probe (zero file-content reads, inode deduplication, size buckets, p50/p90/p99/max percentiles, and script archive bloat check).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Path to target workspace"},
+                "artifact_dirs": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional approved external artifact directories to probe",
+                },
+                "max_files": {"type": "integer", "description": "Hard entry traversal budget (default 200000)"},
+                "max_depth": {"type": "integer", "description": "Max directory depth (default 12)"},
+                "timeout_seconds": {"type": "number", "description": "Cooperative wall-clock limit in seconds (default 15.0)"},
+            },
+            "required": ["workspace"],
+        },
+    },
+]
+
+
+def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    norm = name.replace("eggbot_", "00bot_")
+    if norm == "00bot_design_bot":
+        return harness.create_agent(
+            name=arguments["name"],
+            job=arguments["job"],
+            anti_jobs=arguments.get("anti_jobs", []),
+            voice=arguments["voice"],
+            wake=arguments["wake"],
+            is_coding=bool(arguments.get("is_coding", False)),
+            needs_approval_card=bool(arguments.get("needs_approval_card", False)),
+            concrete_surface=arguments.get("concrete_surface", ""),
+        )
+    if norm == "00bot_probe_bot":
+        return harness.evaluate_probes_for_bot(arguments["bot_id"])
+    if norm == "00bot_routine_healthcheck":
+        return harness.run_routine_healthcheck()
+    if norm == "00bot_transcript_healthcheck":
+        return harness.run_transcript_healthcheck(window_hours=int(arguments.get("window_hours", 24)))
+    if norm == "00bot_export_bot":
+        return harness.export_bot(arguments["bot_id"], arguments.get("targets"))
+    if norm == "00bot_record_lesson":
+        return harness.record_lesson(
+            bot_id=arguments["bot_id"],
+            rule=arguments["rule"],
+            evidence=arguments["evidence"],
+            status=arguments.get("status", "TRY"),
+        )
+    if norm in {"00bot_factgate_check"}:
+        ws = Path(arguments["workspace"]).resolve()
+        if arguments.get("init_if_missing"):
+            factgate_bridge.init_factgate_layout(ws)
+        return factgate_bridge.check_workspace_factgate(ws)
+    if norm == "00bot_audit_router":
+        ws = Path(arguments.get("workspace") or ".").resolve()
+        return audit_bridge.build_audit_menu(ws)
+    if norm == "00bot_audit_governance":
+        ws = Path(arguments["workspace"]).resolve()
+        return audit_bridge.run_governance_audit(ws)
+    if norm == "00bot_scan_artifacts":
+        ws = Path(arguments["workspace"]).resolve()
+        return audit_bridge.run_artifact_probe(
+            workspace=ws,
+            artifact_dirs=arguments.get("artifact_dirs") or [],
+            max_files=int(arguments.get("max_files", 200_000)),
+            max_depth=int(arguments.get("max_depth", 12)),
+            timeout_seconds=float(arguments.get("timeout_seconds", 15.0)),
+        )
+    raise ValueError(f"Unknown tool: {name}")
+
+
+def process_rpc_request(req: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    method = req.get("method", "")
+    req_id = req.get("id")
+    params = req.get("params") or {}
+
+    if req_id is None and method.startswith("notifications/"):
+        return None
+
+    if method == "initialize":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "00bot-harness-mcp", "version": "1.0.0"},
+            },
+        }
+
+    if method == "tools/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {"tools": MCP_TOOLS},
+        }
+
+    if method == "tools/call":
+        tool_name = params.get("name", "")
+        tool_args = params.get("arguments") or {}
+        try:
+            output = handle_tool_call(tool_name, tool_args)
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(output, indent=2, ensure_ascii=False),
+                        }
+                    ],
+                    "isError": False,
+                },
+            }
+        except Exception as exc:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "content": [{"type": "text", "text": f"Error: {exc}"}],
+                    "isError": True,
+                },
+            }
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "error": {"code": -32601, "message": f"Method not found: {method}"},
+    }
+
+
+def serve_stdio() -> None:
+    harness.ensure_dirs()
+    for line in sys.stdin:
+        raw = line.strip()
+        if not raw:
+            continue
+        try:
+            req = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        resp = process_rpc_request(req)
+        if resp is not None:
+            sys.stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    serve_stdio()

@@ -1,0 +1,49 @@
+{
+  "$schema": "../../schemas/version.schema.json",
+  "schemaVersion": 1,
+  "version": "v0.4.0",
+  "title": "DeliveryGuard candidate review workflows",
+  "documents": [
+    {
+      "id": "candidate-review-workflows",
+      "type": "product-requirement",
+      "title": "DeliveryGuard v0.4.0 candidate review workflows",
+      "ref": "docs/requirements/v0.4.0.md",
+      "primary": true
+    }
+  ],
+  "openSpec": {
+    "changeId": "deliveryguard-v0-4",
+    "path": "openspec/changes/deliveryguard-v0-4",
+    "status": "applied"
+  },
+  "sources": [
+    {
+      "repositoryId": "00bot-harness",
+      "branch": "codex/deliveryguard-review-workflows",
+      "commit": "0e4c57439375e69ea0e98ecd246607a20bd8d4a5",
+      "status": "submitted"
+    }
+  ],
+  "acceptance": {
+    "status": "passed",
+    "evidence": ".factgate/acceptance/v0.4.0/evidence.json",
+    "report": "Candidate affc554f2e089f76e24784d5cf2a83899d9be2e3 passed 76 tests, package installation and public-content validation; see docs/evidence/v0.4.0/candidate-validation.md."
+  },
+  "deployments": [
+    {
+      "repositoryId": "00bot-harness",
+      "environmentId": "npm",
+      "branch": "codex/deliveryguard-review-workflows",
+      "commit": "0e4c57439375e69ea0e98ecd246607a20bd8d4a5",
+      "status": "succeeded",
+      "anchor": "https://github.com/wzf1997/delivery-harness/actions/runs/35572406009",
+      "recordedAt": "2026-09-21T07:20:43.643Z"
+    }
+  ],
+  "release": {
+    "status": "published",
+    "anchor": "https://www.npmjs.com/package/deliveryguard/v/0.4.0",
+    "releasedAt": "2026-09-21T07:20:43.643Z"
+  }
+}

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "00bot-harness"
+version = "1.0.0"
+description = "00bot Meta-Bot Design, 4-Probe Verification, Fleet Healthcheck, FactGate Evidence Gates & Autopilot Harness"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+license-files = ["THIRD_PARTY_NOTICES.md"]
+
+[project.scripts]
+00bot = "harness:main"
+00bot-autopilot = "autopilot:main"
+00bot-mcp = "mcp_server:serve_stdio"
+
+[tool.setuptools]
+package-dir = {"" = "runtime"}
+packages = ["factory_ui", "delivery_adapter"]
+py-modules = [
+    "harness", "runtime_paths", "cli_ux", "autopilot", "autopilot_state", "agent_runners",
+    "tick", "work_queue", "repair_work", "scheduling", "token_usage", "exporters",
+    "factory", "factory_plan", "factory_review", "factory_git", "factory_dispatch", "factory_reports",
+    "factory_delivery", "factory_discovery", "factory_evaluation", "factory_routing", "factory_memory", "factory_evolution",
+    "factgate_bridge", "audit_bridge", "llm_runner", "mcp_server", "web_ui",
+]
+
+[tool.setuptools.package-data]
+factory_ui = ["*.html", "*.js", "*.css"]

@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/version.schema.json",
+  "schemaVersion": 1,
+  "version": "v1.1.0",
+  "title": "Safe, continuous autopilot",
+  "documents": [
+    {
+      "id": "autopilot-continuous",
+      "type": "product-requirement",
+      "title": "Safe single runs and continuous tick-driven autopilot",
+      "ref": "docs/requirements/v1.1.0.md",
+      "primary": true
+    }
+  ],
+  "openSpec": {
+    "changeId": "autopilot-continuous-v1-1",
+    "path": "openspec/changes/autopilot-continuous-v1-1",
+    "status": "ready"
+  },
+  "sources": [],
+  "acceptance": {
+    "status": "pending"
+  },
+  "deployments": [],
+  "release": {
+    "status": "pending"
+  }
+}

@@ -1,0 +1,28 @@
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+dist/
+coverage/
+*.tgz
+.env
+.env.*
+!.env.example
+
+# Generated agent and rule mirrors
+/.agents/
+/rules/
+
+# Generated exports and test artifacts
+/exports/
+/artifacts/
+/fleet/.secrets/
+/fleet/agents/
+/fleet/snapshots/
+/fleet/skill-lessons/
+/fleet/transcripts/
+/fleet/webhook_wakes.jsonl
+/fleet/webhook_drain.jsonl
+/fleet/events.jsonl
+*.textClipping

@@ -1,0 +1,7 @@
+{
+  "name": "00bot-harness",
+  "version": "1.0.0",
+  "description": "00bot Meta-Bot Design, 4-Probe Verification, FactGate Evidence Gates, and Autopilot Harness",
+  "skills": "./skills",
+  "agents": "./agents"
+}

@@ -1,0 +1,35 @@
+{
+  "name": "00bot-harness",
+  "version": "1.0.0",
+  "description": "00bot Meta-Bot Design, 4-Probe Verification, FactGate Evidence Gates, and Autopilot Harness",
+  "skills": [
+    "skills/design-bot",
+    "skills/poteto-mode",
+    "skills/routine-healthcheck",
+    "skills/transcript-healthcheck",
+    "skills/make-bot-ui",
+    "skills/factgate-version",
+    "skills/factgate-openspec",
+    "skills/factgate-openspec-explore",
+    "skills/factgate-openspec-propose",
+    "skills/factgate-openspec-apply",
+    "skills/factgate-openspec-archive",
+    "skills/factgate-acceptance",
+    "skills/factgate-acceptance-handoff",
+    "skills/factgate-repair",
+    "skills/factgate-release",
+    "skills/factgate-route-review",
+    "skills/factgate-fixture-plan",
+    "skills/factgate-notification-test-plan",
+    "skills/factgate-data-review",
+    "skills/factgate-admin-import-plan",
+    "skills/factgate-knowledge-capture",
+    "skills/factgate-artifact-intake",
+    "skills/factgate-request-diagnosis",
+    "skills/factgate-video-diagnosis",
+    "skills/factgate-real-device-test"
+  ],
+  "agents": [
+    "agents/00bot.md"
+  ]
+}

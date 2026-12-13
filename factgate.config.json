@@ -1,0 +1,25 @@
+{
+  "$schema": "./schemas/config.schema.json",
+  "schemaVersion": 1,
+  "project": { "id": "00bot-harness", "name": "00bot-harness" },
+  "stableBranch": "main",
+  "repositories": [
+    { "id": "00bot-harness", "path": ".", "remote": "https://github.com/jaweidol/00bot-harness.git", "required": true }
+  ],
+  "environments": [
+    { "id": "ci", "kind": "test" },
+    { "id": "npm", "kind": "production" }
+  ],
+  "documentTypes": ["product-requirement", "technical-design", "issue-report"],
+  "paths": {
+    "versions": ".factgate/versions",
+    "acceptance": ".factgate/acceptance",
+    "repairs": ".factgate/repairs",
+    "openspec": "openspec/changes"
+  },
+  "policies": {
+    "requireOpenSpec": true,
+    "requireAcceptanceBeforeRelease": true,
+    "requireDedicatedWorktree": true
+  }
+}

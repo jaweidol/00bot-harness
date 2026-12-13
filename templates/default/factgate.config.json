@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jaweidol/00bot-harness/main/schemas/config.schema.json",
+  "schemaVersion": 1,
+  "project": { "id": "your-project", "name": "Your Project" },
+  "stableBranch": "main",
+  "repositories": [{ "id": "app", "path": ".", "required": true }],
+  "environments": [
+    { "id": "test", "kind": "test" },
+    { "id": "production", "kind": "production" }
+  ],
+  "documentTypes": ["product-requirement", "technical-design", "issue-report"],
+  "paths": {
+    "versions": ".factgate/versions",
+    "acceptance": ".factgate/acceptance",
+    "repairs": ".factgate/repairs",
+    "openspec": "openspec/changes",
+    "repairRuns": ".factgate/repair-runs"
+  },
+  "policies": {
+    "requireOpenSpec": true,
+    "requireAcceptanceBeforeRelease": true,
+    "requireDedicatedWorktree": true
+  }
+}

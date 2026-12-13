@@ -1,0 +1,7 @@
+interface:
+  display_name: "00bot Runtime & Device Diagnosis"
+  short_description: "Request boundary, video frame, and mobile device diagnosis"
+  default_prompt: "Use $00bot-diagnose to trace a failing request boundary, analyze a bug recording, or run real-device checks."
+
+policy:
+  allow_implicit_invocation: true

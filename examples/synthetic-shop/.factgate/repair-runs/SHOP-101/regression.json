@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../../../schemas/repair-run.schema.json",
+  "schemaVersion": 1,
+  "caseId": "SHOP-101",
+  "phase": "regression",
+  "repository": ".",
+  "commit": "2222222",
+  "cleanWorktree": true,
+  "startedAt": "2026-01-16T11:01:00.000Z",
+  "finishedAt": "2026-01-16T11:01:02.000Z",
+  "passed": true,
+  "checks": [
+    {
+      "checkId": "checkout-regression",
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "durationMs": 900,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdoutBytes": 0,
+      "stderrBytes": 0
+    }
+  ]
+}

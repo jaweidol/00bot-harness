@@ -1,0 +1,13 @@
+services:
+  00bot-harness:
+    build: .
+    container_name: 00bot-harness
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./fleet:/app/fleet
+      - ./exports:/app/exports
+    environment:
+      # Optional fixed UI token; leave unset to get a fresh token printed in the container log.
+      - ZEROBOT_UI_TOKEN
+    restart: unless-stopped

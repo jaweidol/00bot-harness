@@ -1,0 +1,7 @@
+interface:
+  display_name: "00bot FactGate Delivery & Repair"
+  short_description: "Acceptance manifests, Repair Cases, and release gates"
+  default_prompt: "Use $00bot-gate to validate FactGate acceptance evidence, run a red-green-regression Repair Case, or check release gates."
+
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/jaweidol/00bot-harness/main/schemas/autopilot-queue-item.schema.json",
+  "title": "00bot autopilot queue item",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "goal", "verify"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "goal": { "$ref": "#/$defs/text" },
+    "priority": { "type": "number", "default": 0 },
+    "enabled": { "type": "boolean", "default": true },
+    "verify": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "argv"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "argv": {
+            "type": "array",
+            "minItems": 1,
+            "description": "00bot validates argv[0] against #/$defs/executable as a command name or a path relative to the working directory. Subsequent elements are literal arguments.",
+            "items": {
+              "$ref": "#/$defs/text",
+              "type": "string",
+              "not": { "pattern": "^(?:\\|\\|?|&&?|>>?|<<?|2>|2>>|2>&1|&>)$|;$|\\$\\(|`" }
+            }
+          },
+          "cwd": { "$ref": "#/$defs/repoPath", "default": "." },
+          "timeoutSec": { "type": "number", "exclusiveMinimum": 0, "maximum": 1800, "default": 300 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+    "text": { "type": "string", "pattern": "\\S", "not": { "pattern": "\\u0000" } },
+    "executable": { "$ref": "#/$defs/repoPath", "not": { "const": "." } },
+    "repoPath": {
+      "type": "string",
+      "pattern": "\\S",
+      "not": { "pattern": "^(?:/|~|[A-Za-z]:)|(?:^|/)\\.\\.(?:/|$)|[\\\\\\u0000\\r\\n]" }
+    }
+  }
+}

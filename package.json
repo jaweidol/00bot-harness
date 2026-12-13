@@ -1,0 +1,117 @@
+{
+  "name": "00bot-harness",
+  "version": "1.0.0",
+  "description": "Self-contained 00bot meta-bot design, fleet governance, MCP server, autopilot, and FactGate evidence gates",
+  "type": "module",
+  "author": "00bot-harness contributors",
+  "contributors": [
+    {
+      "name": "wzf1997",
+      "url": "https://github.com/wzf1997"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaweidol/00bot-harness.git"
+  },
+  "homepage": "https://github.com/jaweidol/00bot-harness#readme",
+  "bugs": {
+    "url": "https://github.com/jaweidol/00bot-harness/issues"
+  },
+  "packageManager": "pnpm@11.19.0",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "bin": {
+    "00bot": "./bin/00bot.js",
+    "00bot-autopilot": "./bin/00bot-autopilot.js",
+    "00bot-mcp": "./bin/00bot-mcp.js",
+    "00bot-factgate": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./factgate": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./jev": {
+      "types": "./dist/jev.d.ts",
+      "import": "./dist/jev.js"
+    }
+  },
+  "files": [
+    "dist",
+    "bin",
+    "runtime/*.py",
+    "runtime/delivery_adapter/*.py",
+    "runtime/factory_ui",
+    "!runtime/factory_ui/__pycache__/**",
+    "agents",
+    "skills",
+    "!skills/**/__pycache__/**",
+    "templates",
+    "schemas",
+    "docs",
+    "examples",
+    "install.sh",
+    "mcp_config.json",
+    "plugin.json",
+    "README.md",
+    "README.zh-CN.md",
+    "README.zh-TW.md",
+    "README.ja.md",
+    "AGENTS.md",
+    "PROVENANCE.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm check",
+    "test:python": "pnpm check:python",
+    "test:factgate": "vitest run",
+    "check:python:raw": "python3 -m py_compile runtime/*.py tests/python/*.py && python3 -m unittest discover -v -s tests/python",
+    "check:python": "pnpm build && pnpm check:python:raw",
+    "check:cli": "node scripts/smoke-cli.mjs",
+    "check:docs": "node scripts/check-doc-links.mjs",
+    "check:assets": "node scripts/check-assets.mjs",
+    "check:sensitive": "node scripts/check-sensitive.mjs",
+    "check:factgate": "pnpm typecheck && pnpm test:factgate && pnpm build && pnpm check:cli && pnpm check:docs && pnpm check:assets && pnpm check:sensitive",
+    "check": "pnpm check:factgate && pnpm check:python:raw",
+    "test:all": "pnpm check",
+    "start": "python3 runtime/harness.py ui"
+  },
+  "keywords": [
+    "00bot",
+    "poteto-mode",
+    "factgate",
+    "agent-harness",
+    "mcp",
+    "codex",
+    "claude-code",
+    "cursor",
+    "delivery",
+    "release",
+    "acceptance",
+    "evidence",
+    "openspec"
+  ],
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "commander": "^14.0.2"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.29.7",
+    "@types/node": "^24.10.1",
+    "@vitest/coverage-v8": "^4.0.15",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15"
+  }
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>00bot · 软件工厂</title>
+  <link rel="stylesheet" href="/factory/desk.css">
+  <script type="module" src="/factory/desk.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span class="mark" aria-hidden="true"></span>00bot<span>软件工厂</span></div>
+    <nav aria-label="工厂功能">
+      <button data-page="desk" aria-current="page"><span class="icon grid"></span>工作台</button>
+      <button data-page="evolution"><span class="icon cycle"></span>持续迭代</button>
+      <button data-page="queue"><span class="icon list"></span>任务队列<span id="pending"></span></button>
+      <button data-page="tests"><span class="icon check"></span>测试验收</button>
+      <button data-page="retry"><span class="icon history"></span>返工回放</button>
+      <button data-page="usage"><span class="icon chart"></span>Token 用量</button>
+    </nav>
+    <section class="projects">
+      <h2 class="eyebrow" id="project-label">项目</h2>
+      <div id="projects" role="group" aria-labelledby="project-label"></div>
+    </section>
+    <a class="bots" href="/bots">机器人管理 <span aria-hidden="true">↗</span></a>
+  </aside>
+  <main>
+    <header class="between">
+      <div class="row"><strong id="page-title">工作台</strong><span class="divider">/</span><span id="project-key" class="mono muted"></span></div>
+      <div class="row">
+        <span id="sync" class="small muted" role="status">正在连接</span>
+        <button id="refresh" class="subtle" type="button">刷新</button>
+        <a class="bots-mobile" href="/bots">机器人管理 ↗</a>
+      </div>
+    </header>
+    <div class="content stack">
+      <div id="message" class="notice" role="status" hidden></div>
+      <div id="connection-error" class="notice error" role="alert" hidden></div>
+      <section id="project" class="stack" hidden>
+        <div id="project-heading" class="between"></div>
+        <div id="warnings" class="stack" hidden></div>
+        <div id="history" class="between" hidden>
+          <label class="row">运行记录<select id="run"></select></label>
+          <label class="row" id="round-picker">查看轮次<select id="round"></select></label>
+        </div>
+        <div id="view" class="stack"></div>
+        <details class="settings">
+          <summary id="config-heading">运行设置</summary>
+          <div id="config" class="row"></div>
+        </details>
+      </section>
+    </div>
+  </main>
+  <dialog id="action-dialog" aria-labelledby="action-title">
+    <form id="action-form" class="stack">
+      <div class="between">
+        <h2 id="action-title"></h2>
+        <button type="button" data-dismiss class="subtle close" aria-label="关闭">×</button>
+      </div>
+      <div id="action-context" class="stack"></div>
+      <label id="goal-label">需求与验收标准
+        <textarea id="goal" maxlength="4000" rows="6" required placeholder="描述你想要的改动，以及怎样验证它是否完成。"></textarea>
+      </label>
+      <p id="action-error" role="alert" class="error" hidden></p>
+      <div class="row actions">
+        <button type="button" data-dismiss>取消</button>
+        <button type="submit" class="primary" id="submit"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

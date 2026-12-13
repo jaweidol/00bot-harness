@@ -1,0 +1,49 @@
+{
+  "$schema": "../../schemas/version.schema.json",
+  "schemaVersion": 1,
+  "version": "v0.5.0",
+  "title": "DeliveryGuard optional Jev adapter",
+  "documents": [
+    {
+      "id": "jev-integration",
+      "type": "product-requirement",
+      "title": "Optional Jev adapter and user credentials",
+      "ref": "docs/requirements/v0.5.0.md",
+      "primary": true
+    }
+  ],
+  "openSpec": {
+    "changeId": "deliveryguard-v0-5",
+    "path": "openspec/changes/deliveryguard-v0-5",
+    "status": "applied"
+  },
+  "sources": [
+    {
+      "repositoryId": "00bot-harness",
+      "branch": "codex/deliveryguard-review-workflows",
+      "commit": "4de6fec06281e636aa237d1e9bbbad2d9065f7fc",
+      "status": "submitted"
+    }
+  ],
+  "acceptance": {
+    "status": "passed",
+    "evidence": ".factgate/acceptance/v0.5.0/evidence.json",
+    "report": "114 tests and clean packed installation passed; no live Jev request. See docs/evidence/v0.5.0/candidate-validation.md."
+  },
+  "deployments": [
+    {
+      "repositoryId": "00bot-harness",
+      "environmentId": "npm",
+      "branch": "codex/deliveryguard-review-workflows",
+      "commit": "4de6fec06281e636aa237d1e9bbbad2d9065f7fc",
+      "status": "succeeded",
+      "anchor": "https://github.com/wzf1997/delivery-harness/actions/runs/35575154695",
+      "recordedAt": "2026-09-21T07:58:50.399Z"
+    }
+  ],
+  "release": {
+    "status": "published",
+    "anchor": "https://www.npmjs.com/package/deliveryguard/v/0.5.0",
+    "releasedAt": "2026-09-21T07:58:50.399Z"
+  }
+}
