@@ -38,6 +38,9 @@ args = sys.argv[1:]
 if args == ["--version"]:
     print("codex-cli offline")
     sys.exit(0)
+if args == ["login", "status"]:
+    print("Logged in using an API key")
+    sys.exit(0)
 
 state = Path(os.environ["STUB_STATE"])
 state.mkdir(parents=True, exist_ok=True)
@@ -159,15 +162,16 @@ class FactoryCliTests(AutopilotTestBase):
         self.assertCountEqual(stages[1:3], ["builder api", "builder frontend"])
         self.assertNotEqual(calls[1]["cwd"], calls[2]["cwd"])
         self.assertNotIn(str(self.repo.resolve()), [call["cwd"] for call in calls])
+        # The failed check goes straight to a fix builder; the review rejection still triggers a new plan.
         self.assertEqual(stages[3:], [
-            "builder wire", "planner", "builder fix", "reviewer", "planner", "builder docs", "reviewer",
+            "builder wire", "builder fix", "reviewer", "planner", "builder docs", "reviewer",
         ])
         self.assertEqual({call["model"] for call in calls}, {"test"})
         self.assertEqual(result["usage"]["samples"], len(calls))
         self.assertEqual(result["usage"]["totalTokens"], 12 * len(calls))
         self.assertEqual(result["usage"]["cacheTokenRatio"], 0.4)
         self.assertEqual({stage: usage["samples"] for stage, usage in result["usageByStage"].items()},
-                         {"planner": 3, "builder": 5, "reviewer": 2})
+                         {"planner": 2, "builder": 5, "reviewer": 2})
         record = self.record(result)
         self.assertEqual(record["usage"], result["usage"])
         self.assertEqual(record["usageByStage"], result["usageByStage"])

@@ -259,15 +259,36 @@ function roleUsage(usageByStage, calls) {
 function routingSummary(routing) {
   if (!routing) return null;
   const toggle = value => value === true ? '已开启' : value === false ? '已关闭' : '—';
+  const decisions = {
+    selected: '已选择', none: '未命中', clarify: '需要澄清', menu: '仅显示菜单',
+    error: '路由错误', disabled: '已关闭', pending: '等待中',
+  };
+  const skills = routing.skills || {};
+  const selected = skills.skillId && skills.routeId ? `${skills.skillId}/${skills.routeId}` : '—';
+  const loadedReferences = Array.isArray(skills.references) ? skills.references : [];
+  const omittedReferences = Array.isArray(skills.omittedReferences) ? skills.omittedReferences : [];
   return el('section', 'panel stack', el('h2', '', '模型路由与上下文'),
     el('div', 'stats',
       metric('核心模型', routing.coreModel || '未设置'),
       metric('快速模型', routing.fastModel || '未设置'),
       metric('上下文优化', toggle(routing.optimizeContext)),
       metric('经验复用', toggle(routing.reuseLessons)),
+      metric('Skill 路由', toggle(skills.enabled)),
+      metric('路由决策', decisions[skills.decision] || skills.decision || '—'),
+      metric('已选 Skill', selected),
+      metric('正文加载', toggle(skills.contentLoaded)),
+      metric('预算截断', toggle(skills.truncated)),
+      metric('Skill 字符', fmt(skills.contextChars)),
+      metric('节省字符', fmt(skills.savedChars)),
+      metric('Skill 预算', fmt(skills.budgetChars)),
       metric('已引用经验', fmt(routing.lessonsRecalled)),
       metric('已提炼经验', fmt(routing.lessonsLearned)),
     ),
+    loadedReferences.length
+      ? el('p', 'small muted', `已加载参考 · ${loadedReferences.join(' · ')}`) : null,
+    omittedReferences.length
+      ? el('p', 'small muted', `未加载参考 · ${omittedReferences.join(' · ')}`) : null,
+    skills.error ? el('p', 'small', `Skill 路由错误 · ${skills.error}`) : null,
   );
 }
 
@@ -275,7 +296,10 @@ function callModel(call) {
   const route = routes.get(call.route);
   const reason = routeReasons.get(call.routeReason);
   return el('div', 'call-meta', el('span', 'mono', call.model || '—'),
-    route ? badge(...route) : null, reason ? el('small', '', reason) : null);
+    route ? badge(...route) : null, reason ? el('small', '', reason) : null,
+    call.skillRoute ? el('small', 'mono', call.skillRoute) : null,
+    call.skillDecision && call.skillDecision !== 'selected'
+      ? el('small', '', `Skill · ${call.skillDecision}`) : null);
 }
 
 function callPrompt(call, index) {
@@ -287,6 +311,10 @@ function callPrompt(call, index) {
     mode ? el('p', 'small muted', `上下文模式 · ${mode}`) : null,
     call.prefixChars != null ? el('p', 'small muted', `固定前缀 · ${fmt(call.prefixChars)} 字符`) : null,
     call.prefixSha256 ? el('div', 'call-meta', el('small', '', '前缀 SHA-256'), el('code', '', call.prefixSha256)) : null,
+    call.skillContextChars != null
+      ? el('p', 'small muted', `Skill 胶囊 · ${fmt(call.skillContextChars)} 字符`) : null,
+    call.skillContextSha256
+      ? el('div', 'call-meta', el('small', '', 'Skill SHA-256'), el('code', '', call.skillContextSha256)) : null,
   );
   detail.dataset.panelKey = `call-prompt-${index}`;
   return detail;

@@ -1518,6 +1518,12 @@ def _main(argv: List[str]) -> int:
     p_ui.add_argument("--port", type=int, default=8765, help="Local port (default 8765, 0 for a free port)")
     p_ui.add_argument("--workspace", action="append", help="Git project root, repeat for more projects (default: .)")
     p_factory.add_argument("--plan-only", action="store_true", help="Return the project plan after read-only analysis")
+    p_factory.add_argument("--resume", metavar="RUN_ID", default=None,
+                           help="Reuse the saved plan of an earlier run with the same goal and skip the planner")
+    p_stats = sub.add_parser("stats", help="Summarize factory run outcomes, failure reasons and time per stage")
+    p_stats.add_argument("--workspace", default=".", help="Git project root (default: .)")
+    p_stats.add_argument("--all-projects", action="store_true", help="Include every project under ZEROBOT_HOME")
+    p_stats.add_argument("--last", type=int, metavar="N", help="Only the most recent N runs")
     for command in (p_auto, p_factory):
         command.add_argument("--goal", required=True, help="Requirement or goal to achieve in the target project")
     for command in (p_auto, p_factory, p_ui, p_evolve):
@@ -1539,12 +1545,24 @@ def _main(argv: List[str]) -> int:
         command.add_argument("--jobs", type=int, help="Parallel factory builders, 1-4 (default: 2)")
         command.add_argument("--planner-model", help="Override the model for read-only planning")
         command.add_argument("--reviewer-model", help="Override the model for independent review")
+        command.add_argument("--planner-timeout", type=float,
+                             help="Seconds per planning call, max 3600 (default: --runner-timeout)")
+        command.add_argument("--reviewer-timeout", type=float,
+                             help="Seconds per review call, max 3600 (default: --runner-timeout)")
         command.add_argument("--core-model", help="Model for planning, review, complex tasks and retries")
         command.add_argument("--fast-model", help="Model for routine development tasks")
         command.add_argument("--no-optimize-context", action="store_false", dest="optimize_context", default=None,
                              help="Disable adaptive prompt compression")
         command.add_argument("--no-reuse-lessons", action="store_false", dest="reuse_lessons", default=None,
                              help="Skip reuse of lessons from earlier factory runs")
+        command.add_argument("--no-route-skills", action="store_false", dest="route_skills", default=None,
+                             help="Disable automatic bounded Skill routing")
+        command.add_argument("--no-direct-fix", action="store_false", dest="direct_fix", default=None,
+                             help="Always call the planner again after a failed check")
+        command.add_argument("--speculative-review", action="store_true", default=None,
+                             help="Start the review while checks run; discarded if a check fails (not with --budget-usd)")
+        command.add_argument("--parallel-checks", action="store_true", default=None,
+                             help="Run --verify steps at the same time; only for steps that write different files")
     for command in (p_auto, p_tick, p_factory):
         command.add_argument("--workspace", required=True, help="Target Git project directory")
         runners = "claude (default) or codex" if command is p_factory else "claude (default), codex, or verify-only"
@@ -1602,21 +1620,42 @@ def _main(argv: List[str]) -> int:
     # audit (00bot-audit & 00bot-copy routing + deterministic stdlib probes)
     p_audit = sub.add_parser(
         "audit",
-        help="Run 00bot-audit & 00bot-copy routing menu, governance doc validation, or bounded artifact probing",
+        help="Run 00bot-audit & 00bot-copy routing, governance checks, artifact probing, or prose-tone review",
     )
     p_audit.add_argument(
         "action",
         nargs="?",
         default="menu",
-        choices=["menu", "governance", "artifacts"],
-        help="Audit action: menu (default), governance (verify_governance.py), or artifacts (scan_artifacts.py)",
+        choices=["menu", "governance", "artifacts", "tone"],
+        help="Audit action: menu (default), governance, artifacts, or tone",
     )
     p_audit.add_argument("--workspace", default=".", help="Target project workspace directory (default: .)")
+    p_audit.add_argument(
+        "--target",
+        default=".",
+        help="Markdown/text file or directory relative to --workspace for tone",
+    )
+    p_audit.add_argument(
+        "--compare-json",
+        default="",
+        help="Earlier tone-report JSON for before/after comparison (workspace-relative or absolute)",
+    )
     p_audit.add_argument("--artifact-dir", action="append", default=[], help="Optional external artifact root (repeatable)")
     p_audit.add_argument("--max-files", type=int, default=200_000, help="Hard file traversal budget for artifacts probe")
     p_audit.add_argument("--max-depth", type=int, default=12, help="Max directory depth for artifacts probe")
     p_audit.add_argument("--timeout", type=float, default=15.0, help="Wall-clock timeout in seconds for artifacts probe")
     p_audit.add_argument("--top", type=int, default=15, help="Top-N leaderboard entries for artifacts probe")
+
+    p_skills = sub.add_parser(
+        "skills",
+        help="Inspect the lightweight Skill catalog or route one task to a bounded Skill capsule",
+    )
+    p_skills.add_argument("action", nargs="?", default="catalog", choices=["catalog", "route", "context"])
+    p_skills.add_argument("--task", default="", help="Task text used for automatic Skill routing")
+    p_skills.add_argument("--skill", default="", choices=[
+        "00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec",
+    ], help="Explicit Skill override")
+    p_skills.add_argument("--max-chars", type=int, help="Context capsule budget (800-16000, default 4200)")
 
     # `--json` / `--debug` work before or after the subcommand (`00bot --json list` == `00bot list --json`).
     # SUPPRESS keeps a subcommand from resetting a flag that was given globally.
@@ -1763,6 +1802,41 @@ def _main(argv: List[str]) -> int:
             return 2
         return 0
 
+    if args.cmd == "skills":
+        import skill_router
+
+        if args.action == "catalog":
+            emit(skill_router.catalog(runtime_paths.PACKAGE_ROOT))
+            return 0
+        decision = skill_router.route(
+            args.task,
+            root=runtime_paths.PACKAGE_ROOT,
+            explicit_skill=args.skill,
+        )
+        if args.action == "route":
+            emit(decision)
+            return 0
+        packet = skill_router.build_context(
+            decision,
+            root=runtime_paths.PACKAGE_ROOT,
+            max_chars=args.max_chars,
+        )
+        packet["routing"] = decision
+        emit(packet)
+        return 0
+
+    if args.cmd == "stats":
+        import factory_telemetry
+        if args.last is not None and args.last < 1:
+            raise ValueError("--last must be at least 1")
+        workspace = None if args.all_projects else Path(args.workspace).resolve()
+        summary = factory_telemetry.stats(workspace, args.last)
+        if as_json:
+            emit(summary)
+        else:
+            print(factory_telemetry.format_stats(summary))
+        return 0
+
     if args.cmd == "deliver":
         import factory_evolution
         return factory_evolution.run_delivery(run_id=args.run_id, **_delivery_options(args))
@@ -1778,7 +1852,8 @@ def _main(argv: List[str]) -> int:
         )
         if args.cmd in ("factory", "tick", "ui", "evolve"):
             for name in ("jobs", "planner_model", "reviewer_model", "core_model", "fast_model",
-                         "optimize_context", "reuse_lessons"):
+                         "optimize_context", "reuse_lessons", "route_skills", "planner_timeout", "reviewer_timeout",
+                         "direct_fix", "speculative_review", "parallel_checks"):
                 value = getattr(args, name)
                 if value is not None:
                     options[name] = value
@@ -1804,7 +1879,7 @@ def _main(argv: List[str]) -> int:
             import factory
             res = factory.run_factory(
                 goal=args.goal, verify=args.verify, verify_timeout=args.verify_timeout,
-                plan_only=args.plan_only, **options,
+                plan_only=args.plan_only, resume_from=args.resume, **options,
             )
             emit(res)
             return {"planned": 0, "converged": 0, "stopped": 0, "refused": 2}.get(res["outcome"], 1)
@@ -1881,6 +1956,14 @@ def _main(argv: List[str]) -> int:
                 max_depth=args.max_depth,
                 timeout_seconds=args.timeout,
                 top_n=args.top,
+            )
+            emit(res)
+            return 0
+        if args.action == "tone":
+            res = audit_bridge.run_tone_report(
+                workspace=ws,
+                target=args.target,
+                compare_json=args.compare_json,
             )
             emit(res)
             return 0

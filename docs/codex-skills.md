@@ -5,7 +5,7 @@
 | Skill | Scope & Progressive-Disclosure Subcommands |
 | --- | --- |
 | `00bot-audit` | 12-domain read-only codebase audit (`health`, `security`, `code`, `structure`, `ui`, `db`, `perf`, `pipeline`, `test`) + `Mode W-Doc` doc governance (`design-docs`, `agents`, `skill-repo`) + deterministic `verify_governance.py` & `scan_artifacts.py` probes |
-| `00bot-copy` | Reader-facing editorial & compliance suite (`review`, `polish`, `draft`, `rules` for `COPY_RULES.md`) |
+| `00bot-copy` | Reader-facing editorial, prose-tone, and compliance suite (`review`, deterministic `tone` signals and before/after comparison, `polish`, `draft`, `rules` for `COPY_RULES.md`) |
 | `00bot-bot` | Single-purpose bot design & 4-probe verification (`design`, `probe`), routine/transcript healthchecks, Make-Bot-UI webhook gateway, and `poteto-mode` discipline |
 | `00bot-spec` | FactGate version registration (`version`) and OpenSpec change lifecycle (`explore`, `propose`, `apply`, `archive`) |
 | `00bot-diagnose` | Runtime request-chain boundary tracing (`request`), FFmpeg decoded-frame recording timelines (`video`), and authorized Android/iOS layered validation (`device`) |

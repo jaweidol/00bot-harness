@@ -222,6 +222,14 @@ class FactoryReportTests(unittest.TestCase):
         routing = {
             "coreModel": "core-v1", "fastModel": "small-v1", "optimizeContext": True, "reuseLessons": False,
             "lessonsRecalled": 0, "lessonsLearned": 2, "recallFailed": False, "learnFailed": True,
+            "skills": {
+                "enabled": True, "decision": "selected", "contentLoaded": True, "truncated": False,
+                "skillId": "00bot-gate", "routeId": "repair", "matchedTerms": ["repair"],
+                "contextChars": 120, "sourceChars": 500, "savedChars": 380, "budgetChars": 3200,
+                "prefixSha256": "a" * 64, "sourceSha256": "b" * 64,
+                "references": ["skills/00bot-gate/references/repair-and-knowledge.md"],
+                "omittedReferences": ["skills/00bot-gate/references/candidate-review.md"],
+            },
         }
         context = {
             "route": "fast", "routeReason": "routine", "contextMode": "low-cache",

@@ -105,14 +105,28 @@ export ZEROBOT_DATA_DIR="$HOME/.00bot/data"
 | `--verify 'node --test test.js'` | 每次传入一条命令，解析成 argv 后直接执行。项目已有 UI 测试脚本时，可再加 `--verify 'pnpm test:ui'`。省略 `--verify` 时沿用 Autopilot 的自动检测。完整运行需要至少一项检查。 |
 | `--jobs 2`、`--max-iterations 3` | 默认同时执行 2 项开发任务（范围 1–4），总共最多迭代 3 轮（范围 1–10），包含首次规划。 |
 | `--max-minutes 30`、`--runner-timeout 900` | 默认整次运行限时 30 分钟，每次调用执行器限时 900 秒。 |
+| `--planner-timeout 600`、`--reviewer-timeout 600` | 可选，分别限制每次规划和评审调用的秒数。两者默认等于 `--runner-timeout`，因此开发任务可以保留比规划和评审更长的时限。`tick --factory`、`ui` 和 `evolve` 同样支持。 |
+| `--no-direct-fix` | 默认情况下，检查失败后会把失败信息直接交给一个修复开发任务，不重新规划；只有该修复仍失败、评审驳回或合并冲突时才再次调用规划。此选项恢复为每次检查失败后都重新规划。 |
+| `--speculative-review` | 可选。在各自的检出目录中运行检查的同时开始只读评审。只有全部检查通过时才采用该评审，否则丢弃（仍会记录并计费）。与 `--budget-usd` 同时使用时不生效。对检查较慢的项目，可省去通过轮次中等待评审的时间。 |
+| `--parallel-checks` | 可选。在同一检出目录中同时运行各 `--verify` 步骤，最多 4 个。仅在各步骤不写入相同文件时使用。 |
 | `--verify-timeout 300` | 每个验证步骤默认限时 300 秒，最多 1800 秒。 |
 | `--budget-usd 2` | 可选的美元预算，仅 Claude 支持。规划、开发和审查共用整次运行的预算，并行任务分摊剩余额度。正在执行的请求可能超出按上报费用计算的余额。 |
 | `--keep-failed` | 运行失败时保留集成工作树和分支，供排查。 |
+| `--resume RUN_ID` | 复用同一目标的早先运行（例如 `--plan-only` 运行，或规划后超时的运行）已保存的计划，跳过规划调用。 |
 | `--json` | 查看运行结果和跨角色、跨轮次汇总的 `usage`。成功后根据 `branch` 和 `candidateCommit` 在本地审阅改动。 |
 
 检查通过后，工厂会在新会话中以只读方式独立审查改动。遇到合并冲突、检查失败或审查未通过时，规划模型会根据反馈在限额内重新规划。审查驳回的候选代码必须修改后才能再次送审。连续两轮的文件内容和失败反馈完全相同时，运行会提前停止。流程止于本地待审分支，合并、推送和发布由你决定。
 
 JSON 摘要中的 `record` 指向 `$ZEROBOT_HOME/projects/<key>/runs/<run-id>/run.json`。其中 `calls[]` 每项对应一次执行器调用，可能包含多次底层模型请求。每项记录 `stage`、`iteration`、`usage` 和 `costUsd`，开发任务还会记录 `task`。`usageByStage` 按 `planner`、`builder` 和 `reviewer` 分别汇总用量。
+
+每次调用还记录 `durationMs`；失败的调用会记录 `failureClass`（`timeout`、`usage-limit`、`auth`、`budget` 或 `crash`）和脱敏后的 `errorTail`。运行记录包含 `durationMsByStage` 和运行级 `failureClass`。规划前，工厂会检查执行器是否已安装，并检查 Codex 是否已登录，未登录时几秒内即拒绝运行。遇到服务商用量上限后，项目会暂停该执行器，直到服务商给出的时间，默认 15 分钟；在此期间新的运行和 `tick --factory` 周期会直接拒绝，不再调用执行器。如需提前重试，删除 `ZEROBOT_HOME` 下的 `projects/<key>/cooldown.json`。
+
+```sh
+00bot stats --workspace .          # 当前项目
+00bot stats --all-projects --json  # ZEROBOT_HOME 下的所有项目
+```
+
+`00bot stats` 汇总运行记录：收敛的构建运行数、收敛耗时中位数、未产出结果的运行所耗分钟数、失败类别以及各阶段耗时。可将其作为工厂改动前后的基准。
 
 ```sh
 00bot tick --factory --workspace . --runner codex --every 15m

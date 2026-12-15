@@ -211,6 +211,9 @@ class ZeroZeroBotHarnessTestSuite(IsolatedFleetTestCase):
         self.assertIn("00bot_routine_healthcheck", tool_names)
         self.assertIn("00bot_export_bot", tool_names)
         self.assertIn("00bot_factgate_check", tool_names)
+        self.assertIn("00bot_skill_route", tool_names)
+        self.assertIn("00bot_skill_context", tool_names)
+        self.assertIn("00bot_copy_tone", tool_names)
 
         call_resp = mcp_server.process_rpc_request({
             "jsonrpc": "2.0",
@@ -233,6 +236,49 @@ class ZeroZeroBotHarnessTestSuite(IsolatedFleetTestCase):
             {"probe_id": "4_quiet_case", "category": "quiet"},
         )
         self.assertTrue(quiet_score["passed"])
+
+        route_resp = mcp_server.process_rpc_request({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "00bot_skill_route",
+                "arguments": {"task": "FactGate acceptance evidence is incomplete"},
+            },
+        })
+        self.assertFalse(route_resp["result"]["isError"])
+        route_payload = json.loads(route_resp["result"]["content"][0]["text"])
+        self.assertEqual(route_payload["selected"]["routeId"], "acceptance")
+        self.assertFalse(route_payload["contentLoaded"])
+
+        context_resp = mcp_server.process_rpc_request({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "00bot_skill_context",
+                "arguments": {
+                    "task": "FactGate acceptance evidence is incomplete",
+                    "max_chars": 1600,
+                },
+            },
+        })
+        self.assertFalse(context_resp["result"]["isError"])
+        context_payload = json.loads(context_resp["result"]["content"][0]["text"])
+        self.assertEqual(context_payload["decision"], "selected")
+        self.assertLessEqual(context_payload["chars"], 1600)
+        self.assertEqual(context_payload["selected"]["skillId"], "00bot-gate")
+
+        invalid_budget = mcp_server.process_rpc_request({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "00bot_skill_context",
+                "arguments": {"task": "routine implementation work", "max_chars": 799},
+            },
+        })
+        self.assertTrue(invalid_budget["result"]["isError"])
 
     def test_11_factgate_bridge_uses_canonical_cli(self) -> None:
         import shutil
@@ -618,7 +664,7 @@ class SecurityAndEvidenceTestSuite(IsolatedFleetTestCase):
         menu = audit_bridge.build_audit_menu(runtime_paths.PACKAGE_ROOT)
         self.assertTrue(menu["ok"])
         self.assertEqual(len(menu["audit_subcommands"]), 12)
-        self.assertEqual(len(menu["copy_subcommands"]), 4)
+        self.assertEqual(len(menu["copy_subcommands"]), 5)
         self.assertIn("skill-repo", menu["recommended"]["00bot_audit"])
 
         gov = audit_bridge.run_governance_audit(runtime_paths.PACKAGE_ROOT)

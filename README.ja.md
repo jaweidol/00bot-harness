@@ -49,6 +49,7 @@ Lauren Tan（`@poteto`）の Meta-Bot アーキテクチャと **[`pstack` / `po
 
 5. **ユニバーサル MCP Server と Make-Bot-UI**
    - `mcp_server.py` は stdio JSON-RPC 2.0 経由で `00bot_design_bot`、`00bot_probe_bot`、`00bot_routine_healthcheck`、`00bot_transcript_healthcheck`、`00bot_export_bot`、`00bot_record_lesson`、`00bot_factgate_check` を公開します。
+   - 中国語本文の文体チェックは `00bot audit tone` または MCP ツール `00bot_copy_tone` で実行できます。説明可能なシグナルを返し、モデルを呼ばず、原稿を変更せず、執筆者を推定しません。
    - `web_ui.py` は既定で `127.0.0.1:8765` にローカル操作パネルを提供し、`fleet/.secrets/` でサーバー側の認証情報を分離します。すべての API 呼び出しには起動時に表示される `#token=` URL のトークンと同一オリジンが必要です。`--host 0.0.0.0` で Tailscale や LAN に公開できますが、トークン保護は維持されます。
 
 ---

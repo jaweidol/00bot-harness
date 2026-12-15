@@ -99,6 +99,14 @@ class ObserverTests(unittest.TestCase):
         self.assertNotEqual(failed["summary"], "stale")
         self.assertEqual(list(self.worktree.iterdir()), [])
 
+    def test_codex_usage_limit_is_classified_without_retaining_provider_details(self) -> None:
+        event = {"type": "turn.failed", "error": {"message": "You’ve hit your usage limit. private details"}}
+        result = self.observe("codex", {"events": [event], "status": 1})
+        self.assertTrue(result.get("usage_limit"))
+        self.assertNotIn("private details", json.dumps(result))
+        event["error"]["message"] = "connection closed"
+        self.assertFalse(self.observe("codex", {"events": [event], "status": 1}).get("usage_limit"))
+
     def test_claude_tool_allowlist_and_precise_budget(self) -> None:
         text = json.dumps({"plan": ["review"] * 500})
         payload = {

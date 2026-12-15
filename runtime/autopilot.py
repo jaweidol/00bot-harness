@@ -311,11 +311,20 @@ def _gate_summary(worktree: Path) -> Optional[Dict[str, Any]]:
 
 def _verify(
     worktree: Path, steps: List[Dict[str, Any]], deadline: float, repair: Optional[dict],
+    *, parallel: bool = False,
 ) -> List[Dict[str, Any]]:
     if repair:
         import repair_work
 
         return repair_work.verify_repair(worktree, repair, deadline, final=False)
+    if parallel and len(steps) > 1 and deadline > time.monotonic():
+        # Opt-in only: steps share one checkout, so they must not write the same files.
+        from concurrent.futures import ThreadPoolExecutor
+
+        remaining = deadline - time.monotonic()
+        bounded = [{**step, "timeoutSec": min(step["timeoutSec"], remaining)} for step in steps]
+        with ThreadPoolExecutor(max_workers=min(len(bounded), 4)) as pool:
+            return list(pool.map(lambda step: run_step(step, worktree), bounded))
     executed = []
     for step in steps:
         remaining = deadline - time.monotonic()

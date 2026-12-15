@@ -25,10 +25,12 @@ const unifiedExample = spawnSync(
   [unifiedCli, "gate", "-C", "examples/synthetic-shop", "check"],
   { encoding: "utf8" },
 );
-const factoryOptions = ["--core-model", "--fast-model", "--no-optimize-context", "--no-reuse-lessons"];
+const factoryOptions = [
+  "--core-model", "--fast-model", "--no-optimize-context", "--no-reuse-lessons", "--no-route-skills",
+];
 const deliveryOptions = ["--merge-branch", "--deploy-local", "--health", "--release-local", "--delivery-adapter", "--target"];
 for (const [args, expected] of [
-  [["--help"], ["00bot evolve", "00bot deliver"]],
+  [["--help"], ["00bot evolve", "00bot deliver", "00bot skills"]],
   [["factory", "--help"], ["--plan-only", ...factoryOptions]],
   [["ui", "--help"], ["--workspace", ...factoryOptions]],
   [["tick", "--help"], ["--factory", "--every", ...factoryOptions]],
@@ -53,6 +55,50 @@ for (const alias of ["factgate"]) {
   if (result.status !== 0 || !result.stdout.includes("v1.2.0: released")) {
     throw new Error(`unified 00bot ${alias} compatibility command failed\n${result.stdout}\n${result.stderr}`);
   }
+}
+
+const skillCatalog = spawnSync(process.execPath, [unifiedCli, "skills", "catalog", "--json"], {
+  encoding: "utf8",
+});
+if (skillCatalog.status !== 0 || !skillCatalog.stdout.includes('"id": "00bot-gate"')) {
+  throw new Error(`unified 00bot skills catalog failed\n${skillCatalog.stdout}\n${skillCatalog.stderr}`);
+}
+const skillRoute = spawnSync(
+  process.execPath,
+  [unifiedCli, "skills", "route", "--task", "FactGate acceptance evidence", "--json"],
+  { encoding: "utf8" },
+);
+if (skillRoute.status !== 0 || !skillRoute.stdout.includes('"routeId": "acceptance"')) {
+  throw new Error(`unified 00bot skill routing failed\n${skillRoute.stdout}\n${skillRoute.stderr}`);
+}
+const skillMenu = spawnSync(
+  process.execPath,
+  [unifiedCli, "skills", "route", "--skill", "00bot-audit", "--json"],
+  { encoding: "utf8" },
+);
+if (skillMenu.status !== 0 || !skillMenu.stdout.includes('"decision": "menu"')) {
+  throw new Error(`unified 00bot explicit Skill menu failed\n${skillMenu.stdout}\n${skillMenu.stderr}`);
+}
+
+const toneRoot = mkdtempSync(resolve(tmpdir(), "00bot-tone-report-"));
+writeFileSync(resolve(toneRoot, "draft.md"), "说实话，先说结论：这是一段用于冒烟测试的短文。\n", "utf8");
+const toneReport = spawnSync(
+  process.execPath,
+  [unifiedCli, "audit", "tone", "--workspace", toneRoot, "--target", "draft.md", "--json"],
+  { encoding: "utf8" },
+);
+if (toneReport.status !== 0) {
+  throw new Error(`unified 00bot audit tone failed\n${toneReport.stdout}\n${toneReport.stderr}`);
+}
+const parsedToneReport = JSON.parse(toneReport.stdout);
+if (
+  parsedToneReport.kind !== "00bot-copy/tone-report" ||
+  parsedToneReport.schemaVersion !== "1.1" ||
+  parsedToneReport.scope.files[0] !== "draft.md" ||
+  typeof parsedToneReport.scope.lineMix?.proseShare !== "number" ||
+  parsedToneReport.fileBreakdown?.[0]?.file !== "draft.md"
+) {
+  throw new Error("unified 00bot audit tone returned an unexpected report");
 }
 
 const self = run(["check"], 0);

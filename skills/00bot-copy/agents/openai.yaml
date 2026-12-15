@@ -1,7 +1,7 @@
 interface:
   display_name: "00bot Copy & Compliance"
-  short_description: "User-facing copy review, polishing, drafting & compliance"
-  default_prompt: "Use $00bot-copy to review, polish, or draft user-facing copy, check compliance, or manage COPY_RULES.md."
+  short_description: "Copy review, prose-tone checks, drafting & compliance"
+  default_prompt: "Use $00bot-copy to review, polish, or draft user-facing copy, run a prose-tone check, check compliance, or manage COPY_RULES.md."
 
 policy:
   allow_implicit_invocation: true

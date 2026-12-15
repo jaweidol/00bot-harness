@@ -254,7 +254,8 @@ class FactoryUITests(AutopilotTestBase):
             return next(edits)(**kwargs)
 
         edits = iter((draft, repair, add_note))
-        replies = [plan("draft"), plan("repair"), approval, plan("note"), approval]
+        # A failed check goes straight to one fix builder, so the planner runs once per run.
+        replies = [plan("draft"), approval, plan("note"), approval]
         synthetic_secret = "fixture-secret-value"
         goal = f"Create a completion marker\nSource: {self.repo}\ntoken={synthetic_secret}"
         with patch.object(agent_runners, "run_observer", side_effect=replies) as observer, \
@@ -268,12 +269,12 @@ class FactoryUITests(AutopilotTestBase):
             self.assertEqual(failure["checks"][0]["exitCode"], 1)
             self.assertTrue(success["checks"][0]["passed"])
             self.assertTrue(success["review"]["approved"])
-            self.assertEqual(first["usage"]["totalTokens"], 50)
+            self.assertEqual(first["usage"]["totalTokens"], 40)
             self.assertEqual(first["usageByStage"]["builder"]["totalTokens"], 20)
-            self.assertEqual(first["costUsd"], 0.05)
+            self.assertEqual(first["costUsd"], 0.04)
             self.assertNotIn(str(self.repo), first["goal"])
             self.assertNotIn(synthetic_secret, first["goal"])
-            self.assertEqual(observer.call_count, 3)
+            self.assertEqual(observer.call_count, 2)
 
             status, body = self.request(self.project_url(other))
             self.assertEqual(status, 200, body)

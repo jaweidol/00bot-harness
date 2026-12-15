@@ -1,0 +1,199 @@
+"""Verify deterministic Skill routing, bounded loading and path containment."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "runtime"))
+
+import skill_router
+
+
+class SkillCatalogTests(unittest.TestCase):
+    def test_catalog_is_a_lightweight_menu_for_all_six_skills(self) -> None:
+        value = skill_router.catalog(ROOT)
+        self.assertEqual(
+            [skill["id"] for skill in value["skills"]],
+            ["00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec"],
+        )
+        self.assertFalse(value["contentLoaded"])
+        self.assertNotIn("text", value)
+        for skill in value["skills"]:
+            self.assertLessEqual(len(skill["description"]), 800)
+            self.assertTrue(skill["subcommands"])
+
+    def test_catalog_rejects_resources_outside_the_selected_skill(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="00bot-skill-root-") as temporary:
+            root = Path(temporary)
+            shutil.copytree(ROOT / "skills", root / "skills")
+            manifest_path = root / "skills" / "skill-routes.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["skills"][0]["routes"][0]["references"] = ["skills/00bot-bot/references/poteto-mode.md"]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(skill_router.SkillRoutingError, "outside the skill"):
+                skill_router.load_catalog(root)
+
+    def test_catalog_rejects_parent_traversal(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="00bot-skill-root-") as temporary:
+            root = Path(temporary)
+            shutil.copytree(ROOT / "skills", root / "skills")
+            manifest_path = root / "skills" / "skill-routes.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["skills"][0]["routes"][0]["references"] = ["../outside.md"]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(skill_router.SkillRoutingError, "stay below"):
+                skill_router.load_catalog(root)
+
+    def test_catalog_scan_is_reused_within_a_process(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="00bot-skill-root-") as temporary:
+            root = Path(temporary)
+            shutil.copytree(ROOT / "skills", root / "skills")
+            skill_router._CATALOG_CACHE.clear()
+            reads = []
+            original = Path.read_text
+
+            def counted(path, *args, **kwargs):
+                reads.append(path)
+                return original(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "read_text", new=counted):
+                packet = skill_router.route_and_load(
+                    "FactGate acceptance evidence coverage",
+                    root=root,
+                    max_chars=1600,
+                )
+            self.assertEqual(packet["decision"], "selected")
+            self.assertLessEqual(sum(path.name == "SKILL.md" for path in reads), 7)
+
+
+class SkillRouteTests(unittest.TestCase):
+    def test_explicit_routes_beat_natural_language(self) -> None:
+        decision = skill_router.route("/00bot-gate repair reproducible checkout defect")
+        self.assertEqual(decision["decision"], "selected")
+        self.assertEqual(
+            (decision["selected"]["skillId"], decision["selected"]["routeId"]),
+            ("00bot-gate", "repair"),
+        )
+        self.assertFalse(decision["contentLoaded"])
+
+    def test_chinese_and_english_tasks_route_to_one_primary_skill(self) -> None:
+        cases = {
+            "audit SQL indexes and migration risk": ("00bot-audit", "db"),
+            "检查接口报错并定位首个失败边界": ("00bot-diagnose", "request"),
+            "FactGate 验收证据覆盖不完整": ("00bot-gate", "acceptance"),
+            "创建单职责 bot 并跑四段式探针": ("00bot-bot", "design"),
+            "polish user-facing documentation": ("00bot-copy", "polish"),
+            "帮我去 AI 味并做文风体检": ("00bot-copy", "tone"),
+            "OpenSpec proposal for a new version": ("00bot-spec", "propose"),
+        }
+        for task, expected in cases.items():
+            with self.subTest(task=task):
+                decision = skill_router.route(task)
+                self.assertEqual(decision["decision"], "selected", decision)
+                self.assertEqual(
+                    (decision["selected"]["skillId"], decision["selected"]["routeId"]),
+                    expected,
+                )
+
+    def test_routine_implementation_does_not_load_an_audit_skill(self) -> None:
+        for task in (
+            "implement continuous integration optimization",
+            "implement security review dashboard",
+            "build repair case export endpoint",
+            "refactor repository health checks",
+        ):
+            with self.subTest(task=task):
+                decision = skill_router.route(task)
+                self.assertEqual(decision["decision"], "none", decision)
+                self.assertIsNone(decision["selected"])
+
+    def test_multiple_high_confidence_skills_require_clarification(self) -> None:
+        decision = skill_router.route("design a bot and audit security")
+        self.assertEqual(decision["decision"], "clarify", decision)
+        self.assertIsNone(decision["selected"])
+        self.assertGreaterEqual(len(decision["candidates"]), 2)
+
+    def test_bare_explicit_skill_returns_a_menu_without_content(self) -> None:
+        decision = skill_router.route("/00bot-audit")
+        self.assertEqual(decision["decision"], "menu")
+        self.assertIsNone(decision["selected"]["routeId"])
+        packet = skill_router.build_context(decision)
+        self.assertEqual(packet["chars"], 0)
+        self.assertFalse(packet["contentLoaded"])
+        explicit = skill_router.route("", explicit_skill="00bot-audit")
+        self.assertEqual(explicit["decision"], "menu")
+
+    def test_profile_allowlist_prevents_unrelated_skill_loading(self) -> None:
+        decision = skill_router.route(
+            "audit SQL indexes and migration risk",
+            allowed_skill_ids=["00bot-gate"],
+        )
+        self.assertEqual(decision["decision"], "none")
+        with self.assertRaisesRegex(skill_router.SkillRoutingError, "unknown Skill"):
+            skill_router.route("anything", explicit_skill="not-a-skill")
+
+
+class SkillContextTests(unittest.TestCase):
+    def test_context_loads_only_the_selected_route_within_a_character_budget(self) -> None:
+        decision = skill_router.route("/00bot-audit security")
+        first = skill_router.build_context(decision, max_chars=1600)
+        second = skill_router.build_context(decision, max_chars=1600)
+        self.assertEqual(first, second)
+        self.assertLessEqual(first["chars"], 1600)
+        self.assertTrue(first["contentLoaded"])
+        self.assertTrue(first["truncated"])
+        self.assertEqual(first["selected"]["skillId"], "00bot-audit")
+        self.assertEqual(first["selected"]["routeId"], "security")
+        self.assertEqual(first["references"][0]["path"], "skills/00bot-audit/references/security-boundary.md")
+        self.assertNotIn(str(ROOT), first["text"])
+        self.assertGreater(first["savedChars"], 0)
+        self.assertRegex(first["cache"]["prefixSha256"], r"^[a-f0-9]{64}$")
+        self.assertRegex(first["cache"]["sourceSha256"], r"^[a-f0-9]{64}$")
+
+    def test_route_and_load_keeps_the_decision_alongside_the_capsule(self) -> None:
+        packet = skill_router.route_and_load(
+            "FactGate repair case needs red green regression evidence",
+            max_chars=2000,
+        )
+        self.assertEqual(packet["decision"], "selected")
+        self.assertEqual(packet["routing"]["selected"]["routeId"], "repair")
+        self.assertLessEqual(packet["chars"], 2000)
+        self.assertEqual(packet["estimatedTokenMethod"], "chars_div_4")
+        self.assertGreaterEqual(packet["estimatedTokens"], 1)
+
+    def test_platform_reference_selection_is_signal_driven(self) -> None:
+        packet = skill_router.route_and_load(
+            "run a real-device test on iOS with Appium and XCUITest",
+            max_chars=800,
+        )
+        self.assertEqual(packet["routing"]["selected"]["routeId"], "device")
+        loaded = [item["path"] for item in packet["references"]]
+        self.assertEqual(loaded, ["skills/00bot-diagnose/references/ios-appium-xcuitest.md"])
+        self.assertEqual(
+            packet["omittedReferences"],
+            ["skills/00bot-diagnose/references/android-mobile-mcp.md"],
+        )
+        self.assertGreater(packet["sourceChars"], sum(item["sourceChars"] for item in packet["references"]))
+
+    def test_budget_contract_is_valid_even_without_a_selected_skill(self) -> None:
+        with self.assertRaisesRegex(skill_router.SkillRoutingError, "maxChars"):
+            skill_router.route_and_load("routine implementation work", max_chars=799)
+
+    def test_a_different_route_produces_a_different_stable_prefix(self) -> None:
+        security = skill_router.route_and_load("/00bot-audit security", max_chars=1600)
+        database = skill_router.route_and_load("/00bot-audit db", max_chars=1600)
+        self.assertNotEqual(
+            security["cache"]["prefixSha256"],
+            database["cache"]["prefixSha256"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

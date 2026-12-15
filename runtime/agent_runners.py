@@ -16,6 +16,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -104,6 +105,32 @@ def cli_version(name: str, timeout_sec: float = 30) -> str:
     code, out, err, _ = _run([_binary(name), "--version"], Path.cwd(), min(30, timeout_sec))
     text = (out or err).strip().splitlines()
     return text[0].strip() if code == 0 and text else "unknown"
+
+
+_SIGNED_OUT = re.compile(r"not logged in|not signed in|not authenticated|logged out|login required", re.IGNORECASE)
+_SIGNED_IN = re.compile(r"\blogged in\b|\bsigned in\b|\bauthenticated\b", re.IGNORECASE)
+_AUTH_PROBES = {"codex": ["login", "status"]}
+
+
+def preflight(name: str, timeout_sec: float = 30) -> Dict[str, str]:
+    """Check a runner before any planning starts, so a missing or signed-out CLI fails in seconds.
+
+    Only a clear signed-out answer refuses the run. An unknown answer lets the run proceed."""
+    binary = _binary(name)
+    code, out, err, _ = _run([binary, "--version"], Path.cwd(), max(1.0, min(30, timeout_sec)))
+    lines = (out or err).strip().splitlines()
+    result = {"version": lines[0].strip() if code == 0 and lines else "unknown", "auth": "unknown"}
+    probe = _AUTH_PROBES.get(name)
+    if probe:
+        code, out, err, timed_out = _run([binary, *probe], Path.cwd(), max(1.0, min(10, timeout_sec)))
+        text = f"{out}\n{err}"
+        if not timed_out and _SIGNED_OUT.search(text):
+            result["auth"] = "missing"
+        elif code == 0 and _SIGNED_IN.search(text):
+            result["auth"] = "ok"
+    if result["auth"] == "missing":
+        raise RunnerRefused(f"`{name}` is not signed in; run `{name} login` and retry")
+    return result
 
 
 def _unsupported_flag(stderr: str) -> Optional[str]:
@@ -226,6 +253,7 @@ def _codex_result(output: str, session_id: Optional[str]) -> Dict[str, Any]:
     completed = False
     usage = None
     message = ""
+    usage_limit = False
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -241,6 +269,9 @@ def _codex_result(output: str, session_id: Optional[str]) -> Dict[str, Any]:
             usage = event.get("usage")
         elif kind == "turn.failed":
             completed = False
+            error = event.get("error")
+            error_message = error.get("message") if isinstance(error, dict) else error
+            usage_limit = isinstance(error_message, str) and "usage limit" in error_message.lower()
         elif kind == "item.completed":
             item = event.get("item")
             if isinstance(item, dict) and item.get("type") == "agent_message":
@@ -251,6 +282,7 @@ def _codex_result(output: str, session_id: Optional[str]) -> Dict[str, Any]:
         "usage": normalize_usage("codex", usage),
         "summary": message,
         "completed": completed,
+        "usage_limit": usage_limit,
     }
 
 
@@ -319,7 +351,7 @@ def _run_codex(
                 result["summary"] = last_message.read_text(encoding="utf-8", errors="replace")
     if not result.pop("completed"):
         code = code or 1
-        result["summary"] = err or "Codex returned no completed turn."
+        result["summary"] = "Model provider usage limit reached" if result.get("usage_limit") else err or "Codex returned no completed turn."
     if not read_only:
         result["summary"] = result["summary"].strip()[-1200:]
     return {
@@ -342,6 +374,23 @@ def run_observer(
     budget_usd: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Run one read-only planning or review session and retain its entire final response."""
+    started = time.monotonic()
+    result = _run_observer(runner=runner, worktree=worktree, brief=brief, timeout_sec=timeout_sec,
+                           scratch_dir=scratch_dir, model=model, budget_usd=budget_usd)
+    result["duration_ms"] = int((time.monotonic() - started) * 1000)
+    return result
+
+
+def _run_observer(
+    *,
+    runner: str,
+    worktree: Path,
+    brief: str,
+    timeout_sec: float,
+    scratch_dir: Path,
+    model: str = "",
+    budget_usd: Optional[float] = None,
+) -> Dict[str, Any]:
     if not math.isfinite(timeout_sec) or timeout_sec <= 0:
         raise RunnerRefused("observer requires a positive finite timeout")
     if model.startswith("-"):
@@ -395,7 +444,28 @@ def run_round(
     runner_version: str = "",
     spent_usd: float = 0.0,
 ) -> Dict[str, Any]:
-    """Run a builder and return its status, session id, observed turn cost and token usage."""
+    """Run a builder and return its status, session id, observed turn cost, token usage and duration."""
+    started = time.monotonic()
+    result = _run_round(runner, worktree, goal_line, brief, allowed_bash, session_id, budget_usd, timeout_sec,
+                        scratch_dir, model, runner_version, spent_usd)
+    result["duration_ms"] = int((time.monotonic() - started) * 1000)
+    return result
+
+
+def _run_round(
+    runner: str,
+    worktree: Path,
+    goal_line: str,
+    brief: str,
+    allowed_bash: List[List[str]],
+    session_id: Optional[str],
+    budget_usd: Optional[float],
+    timeout_sec: float,
+    scratch_dir: Path,
+    model: str = "",
+    runner_version: str = "",
+    spent_usd: float = 0.0,
+) -> Dict[str, Any]:
     if runner == "verify-only":
         return {"exit_code": 0, "session_id": None, "cost_usd": None, "timed_out": False,
                 "usage": None, "summary": "No builder ran (verify-only)."}

@@ -56,6 +56,7 @@ flowchart TB
     M["mcp_server.py<br/>MCP tool server"]
     W["web_ui.py<br/>dashboard and webhook"]
     L["llm_runner.py<br/>model runtime adapters"]
+    SR["skill_router.py<br/>routing and bounded loading"]
   end
 
   subgraph DeliveryPlane["FactGate evidence plane · TypeScript"]
@@ -83,6 +84,10 @@ flowchart TB
   C4 --> CLI
   H --> FLEET
   H --> L
+  H --> SR
+  F --> SR
+  M --> SR
+  SR --> SKILLS
   W --> H
   A --> H
   A --> BR
@@ -229,6 +234,14 @@ Repeated failure signatures can produce a reusable lesson. Rule matching normali
 2. **Build.** Each ready task in a batch gets a detached worktree at the same commit. The host integrates the batch in plan order and advances the local `00bot/<run-id>` branch only after the whole batch merges. Dependent tasks start from the integrated commit.
 3. **Verify and review.** The host runs the user-supplied or detected checks as argv. If they pass, a new read-only session reviews the integrated diff and check results against the goal. The reviewer receives a bounded diff excerpt and can inspect the worktree.
 4. **Replan or finish.** Conflicts, failed checks or review findings inform the next iteration within the shared limits. Successful changes yield one local branch for human review. FactGate derives acceptance and release separately from recorded evidence.
+
+### 5.6 Automatic Skill routing and context budgets
+
+`runtime/skill_router.py` builds a lightweight catalog from `skills/skill-routes.json`. A high-confidence intent selects at most one primary Skill and loads its entry excerpt plus references declared by that route. A low-confidence task returns `none` and injects no Skill body. Independent Skill intents inside the ambiguity margin return `clarify` instead of silently choosing one workflow. Implementation, edit, repair and refactor requests require an explicit Skill by default, with narrow route-level exceptions, so domain nouns cannot trigger an unintended workflow.
+
+Factory routes once per Run. Planning, every parallel Builder and the Reviewer reuse the same capsule. The default capsule is capped at 3,200 characters, and retries keep the same stable prefix so Prompt Cache identity does not drift when candidate text changes. Live bot turns use a 2,400-character default, placing the request-specific capsule in the current user message while the system prompt stays stable. Catalog scans are cached by file modification time and size and automatically rebuild after a source change. Platform routes select references from task signals, record unused declarations in `omittedReferences`, and calculate savings against all declared bodies. Run records retain the routing decision, matched terms, loaded and saved character counts, source hashes and prefix hash. `chars_div_4` is explicitly marked as an estimate. Provider-reported input, cache-read, cache-write and output counters remain the only measured evidence for billing and cache hit rates.
+
+The router rejects absolute paths, `..` escapes and cross-Skill references, and accepts only declared one-hop resources. The CLI exposes `skills catalog`, `skills route` and `skills context`. MCP exposes `00bot_skill_route` and `00bot_skill_context`. Factory can disable automatic injection with `--no-route-skills`.
 
 ## 6. FactGate evidence plane
 
@@ -420,6 +433,12 @@ Candidate review records can prove that a candidate digest and policy satisfy th
 | Extensibility | Moderate-to-strong | Schema and adapter layers | New fact types require types, schema, tests, and docs |
 | Observability | Moderate | Structured diagnostics, JSON output, report files | No unified event log or metrics sink |
 
+### 11.1 CI risk tiers
+
+`.github/workflows/ci.yml` first classifies pull-request changes with `scripts/ci-scope.mjs`. Repository documentation runs sensitive-content, documentation-link and packaged-content checks without the Python suite or platform matrix. Asset changes add the asset check. `AGENTS.md` also runs the FactGate suite that reads it. Python, FactGate and packaging jobs run only when their affected surfaces change. Pushes to main, merge queues, manual full runs and protected-path changes use the complete Ubuntu, macOS and Windows matrix on Node 22 and 24.
+
+The cross-platform matrix runs type checking, FactGate tests, builds and CLI smoke. The full Python suite runs once in the canonical Ubuntu job. Unknown paths, an empty diff, deletions, renames and classifier failures force Full. High-coupling inputs such as workflows, dependency locks, shared schemas, the CLI and test infrastructure also force Full. A bootstrap check inside the workflow forces Full when the classifier or workflow itself changes, without trusting the modified classifier. A `required` aggregation job always executes, requires every classifier output to be a complete boolean and accepts actual success for every selected gate. Only a gate explicitly classified as unnecessary may be skipped. This shortens feedback for documentation and isolated modules without weakening the merge gate.
+
 ## 12. Architecture roadmap
 
 Project isolation and fleet inspection now use shared foundations.
@@ -455,6 +474,7 @@ Long workflows rely on command output and report files. The observability roadma
 │   ├── work_queue.py        # queue validation, selection and attempts
 │   ├── repair_work.py       # opt-in FactGate Repair Cases
 │   ├── token_usage.py       # model counters and coverage
+│   ├── skill_router.py      # Skill catalog, routing and bounded loading
 │   └── factgate_bridge.py   # calls dist/cli.js
 ├── tests/                   # FactGate tests
 │   └── python/              # control plane and Autopilot suites

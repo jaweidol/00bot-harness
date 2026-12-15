@@ -30,8 +30,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 if __package__:
     from .token_usage import normalize_usage
+    from . import skill_router
 else:
     from token_usage import normalize_usage
+    import skill_router
 
 CHAT_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
@@ -106,7 +108,29 @@ RUNTIME_HARNESS_SUFFIX = (
 )
 
 
-def build_runtime_system_prompt(profile: Dict[str, Any]) -> str:
+def _runtime_skill_packet(profile: Dict[str, Any], user_message: str) -> Optional[dict]:
+    declared = profile.get("skills")
+    if not isinstance(declared, list) or not declared or not user_message.strip():
+        return None
+    available = {item["id"] for item in skill_router.catalog()["skills"]}
+    allowed = [item for item in declared if isinstance(item, str) and item in available]
+    if not allowed:
+        return None
+    try:
+        return skill_router.route_and_load(
+            user_message,
+            allowed_skill_ids=allowed,
+            max_chars=2_400,
+        )
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def build_runtime_system_prompt(
+    profile: Dict[str, Any], user_message: str = "", *, skill_packet: Optional[dict] = None,
+) -> str:
+    """Return the stable system prompt. Request-specific Skill guidance stays in the user message."""
+    del user_message, skill_packet
     return profile.get("description", "").strip() + RUNTIME_HARNESS_SUFFIX
 
 
@@ -337,7 +361,18 @@ def execute_bot_turn(
     Runs a single turn of any bot in the fleet against a live LLM provider (OpenAI, Anthropic, Gemini,
     or OpenAI-compatible endpoints like xAI Grok / Ollama / OpenRouter) and enforces the silence gate.
     """
+    skill_packet = _runtime_skill_packet(profile, user_message)
     sys_prompt = build_runtime_system_prompt(profile)
+    request_message = user_message
+    if skill_packet and skill_packet.get("decision") == "selected" and skill_packet.get("text"):
+        request_message = (
+            "<host_skill_guidance>\n"
+            + skill_packet["text"]
+            + "\n</host_skill_guidance>\n\n"
+            + "<user_request>\n"
+            + user_message
+            + "\n</user_request>"
+        )
     needs_card = bool(profile.get("spec", {}).get("needs_approval_card", True))
     name = provider.lower().strip()
     prov = PROVIDER_ALIASES.get(name, name)
@@ -346,19 +381,38 @@ def execute_bot_turn(
 
     request = {
         "system_prompt": sys_prompt,
-        "user_message": user_message,
+        "user_message": request_message,
         "model": model.strip(),
         "api_key": api_key,
         "base_url": base_url,
         "enable_approval_tool": needs_card,
     }
     if prov in CHAT_ENDPOINTS:
-        return call_openai_compatible(provider=prov, **request)
-    if prov == "anthropic":
-        return call_anthropic(**request)
-    if prov == "gemini":
-        return call_gemini(**request)
-    raise ValueError(f"Unsupported provider '{provider}'. Choose from: {', '.join(PROVIDERS)}.")
+        response = call_openai_compatible(provider=prov, **request)
+    elif prov == "anthropic":
+        response = call_anthropic(**request)
+    elif prov == "gemini":
+        response = call_gemini(**request)
+    else:
+        raise ValueError(f"Unsupported provider '{provider}'. Choose from: {', '.join(PROVIDERS)}.")
+    if skill_packet:
+        selected = skill_packet.get("routing", {}).get("selected") or {}
+        response["skillRouting"] = {
+            "decision": skill_packet.get("decision"),
+            "skillId": selected.get("skillId"),
+            "routeId": selected.get("routeId"),
+            "contentLoaded": skill_packet.get("contentLoaded", False),
+            "chars": skill_packet.get("chars", 0),
+            "sourceChars": skill_packet.get("sourceChars", 0),
+            "savedChars": skill_packet.get("savedChars", 0),
+            "budgetChars": skill_packet.get("budgetChars"),
+            "truncated": skill_packet.get("truncated", False),
+            "estimatedTokens": skill_packet.get("estimatedTokens", 0),
+            "estimatedTokenMethod": skill_packet.get("estimatedTokenMethod"),
+            "omittedReferences": skill_packet.get("omittedReferences", []),
+            "prefixSha256": skill_packet.get("cache", {}).get("prefixSha256"),
+        }
+    return response
 
 
 def score_live_response_against_probe(response: Dict[str, Any], probe: Dict[str, str]) -> Dict[str, Any]:

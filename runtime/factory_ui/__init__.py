@@ -53,7 +53,9 @@ def _config(options: dict) -> dict:
     }
     if any(not isinstance(name, str) or name.lstrip().startswith("-") for name in models.values()):
         raise ValueError("Invalid factory model")
-    if any(type(options.get(key, True)) is not bool for key in ("optimize_context", "reuse_lessons")):
+    if any(type(options.get(key, True)) is not bool for key in (
+        "optimize_context", "reuse_lessons", "route_skills", "direct_fix", "speculative_review", "parallel_checks",
+    )):
         raise ValueError("Invalid factory routing settings")
     return {
         "runner": runner, "jobs": jobs, "maxIterations": options.get("max_rounds", 3),
@@ -62,6 +64,7 @@ def _config(options: dict) -> dict:
         "models": {key: reports._text(value, 128) for key, value in models.items()},
         "optimizeContext": options.get("optimize_context", True),
         "reuseLessons": options.get("reuse_lessons", True),
+        "routeSkills": options.get("route_skills", True),
         "verifySteps": len(options.get("verify", [])),
     }
 

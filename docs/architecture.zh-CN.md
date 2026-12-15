@@ -56,6 +56,7 @@ flowchart TB
     M["mcp_server.py<br/>MCP 工具服务"]
     W["web_ui.py<br/>控制面板与 Webhook"]
     L["llm_runner.py<br/>模型运行时适配"]
+    SR["skill_router.py<br/>技能路由与预算加载"]
   end
 
   subgraph DeliveryPlane["FactGate 证据面 · TypeScript"]
@@ -83,6 +84,10 @@ flowchart TB
   C4 --> CLI
   H --> FLEET
   H --> L
+  H --> SR
+  F --> SR
+  M --> SR
+  SR --> SKILLS
   W --> H
   A --> H
   A --> BR
@@ -228,6 +233,14 @@ sequenceDiagram
 2. **开发**。同批已满足依赖的任务各自在独立的 Git 工作树中检出同一提交（`detached HEAD`）。运行时按计划顺序集成，整批合并成功后才推进本地 `00bot/<run-id>` 分支。后续任务从集成后的提交开始。
 3. **验证与审查**。运行时以 argv 执行用户指定或自动检测的检查。全部通过后，独立的新会话以只读方式对照目标审查集成改动和检查结果。审查模型收到的差异摘要有长度限制，可以继续查阅工作树中的文件。
 4. **重新规划或完成**。合并冲突、检查失败或审查意见会反馈到下一轮规划，所有轮次共用运行限额。成功后交付一个本地分支供人工审阅。FactGate 根据登记的证据分别判定验收和发布状态。
+
+### 5.6 Skill 自动路由与上下文预算
+
+`runtime/skill_router.py` 从 `skills/skill-routes.json` 构建轻量目录。一次任务命中高置信度意图后，运行时最多选择一个主 Skill，再加载入口摘录和该路由声明的单跳参考文件。低置信度任务返回 `none`，不注入任何 Skill 正文。多个独立 Skill 意图落在歧义区间内时返回 `clarify`，避免静默选择错误流程。实现、修改、修复和重构类请求默认要求显式 Skill，只有路由明确允许的流程例外，防止领域名词触发误注入。
+
+Factory 在每次 Run 中只路由一次，规划、全部并行 Builder 和 Reviewer 共用同一胶囊。胶囊默认最多 3,200 字符，重试继续复用同一稳定前缀，避免 Prompt Cache 因候选正文变化而漂移。Bot 实时对话使用同一目录，但预算默认最多 2,400 字符，动态 Skill 胶囊只进入当前用户消息，系统提示保持不变。目录扫描按文件修改时间与大小缓存，文件变化后自动重建。平台类路由按任务信号选择参考，未加载的参考记录在 `omittedReferences`，节省量按全部声明正文计算。运行记录保存路由决策、命中词、加载与节省字符数、文件哈希和前缀哈希。`chars_div_4` 明确标为估算，供应商返回的输入、缓存读写和输出 Token 仍是计费与命中率的唯一实测依据。
+
+路由器拒绝绝对路径、`..` 越界和跨 Skill 参考，只接受目录声明的单跳资源。CLI 提供 `skills catalog`、`skills route` 和 `skills context`，MCP 提供 `00bot_skill_route` 与 `00bot_skill_context`。Factory 可用 `--no-route-skills` 显式关闭自动注入。
 
 ## 6. FactGate 证据面
 
@@ -419,6 +432,12 @@ Repair Case 命令是不受信任的 argv 数组。执行器不使用 shell，�
 | 可扩展性 | 中强 | Schema 与适配器分层 | 新事实类型必须同步类型、Schema、测试和文档 |
 | 可观测性 | 中 | 结构化诊断、JSON 输出、报告文件 | 尚无统一事件日志或指标出口 |
 
+### 11.1 CI 风险分层
+
+`.github/workflows/ci.yml` 先通过 `scripts/ci-scope.mjs` 分类 PR 变更。仓库文档执行敏感信息、文档链接和打包内容验证，不运行 Python 或跨平台矩阵。资源变更增加资源检查。`AGENTS.md` 额外运行读取该文件的 FactGate 测试。Python、FactGate 和打包任务按变更面分别触发。主分支推送、合并队列、手动全量运行和受保护路径变更进入 Ubuntu、macOS、Windows 与 Node 22/24 的完整矩阵。
+
+跨平台矩阵运行类型检查、FactGate 单测、构建和 CLI 冒烟，完整 Python 套件只在一个 Ubuntu canonical 任务执行。未知路径、空 diff、删除、重命名、分类器失败以及 Workflow、依赖锁、共享 Schema、CLI、测试基础设施等高耦合变更一律降级为 Full。分类器或 Workflow 自身的变更由 Workflow 内一条不依赖被修改脚本的引导检查直接强制 Full。`required` 聚合任务始终运行，要求所有分类输出是完整的布尔值，只接受实际选择的任务成功，只有分类结果明确不需要的任务可以跳过。这样既缩短文档和小模块反馈时间，又不会通过减少风险覆盖制造假绿。
+
 ## 12. 后续架构迭代
 
 项目隔离与舰队查询已经具备共享基础。
@@ -454,6 +473,7 @@ Repair Case 命令是不受信任的 argv 数组。执行器不使用 shell，�
 │   ├── work_queue.py        # 队列校验、选取与尝试记录
 │   ├── repair_work.py       # 显式启用的 FactGate Repair Case
 │   ├── token_usage.py       # 模型用量与覆盖率
+│   ├── skill_router.py      # Skill 目录、自动路由和预算加载
 │   └── factgate_bridge.py   # 调用 dist/cli.js
 ├── tests/                   # FactGate 测试
 │   └── python/              # Python 控制面与 Autopilot 测试

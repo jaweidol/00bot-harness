@@ -49,6 +49,7 @@
 
 5. **通用 MCP Server 與 Make-Bot-UI**
    - `mcp_server.py` 透過 stdio JSON-RPC 2.0 提供 `00bot_design_bot`、`00bot_probe_bot`、`00bot_routine_healthcheck`、`00bot_transcript_healthcheck`、`00bot_export_bot`、`00bot_record_lesson` 與 `00bot_factgate_check`。
+   - 中文正文文風體檢可透過 `00bot audit tone` 或 MCP 工具 `00bot_copy_tone` 執行；結果可解釋、全程唯讀，不呼叫模型，也不推定作者身分。
    - `web_ui.py` 預設在 `127.0.0.1:8765` 提供本機控制面板，並透過 `fleet/.secrets/` 隔離伺服器端憑證。每個 API 呼叫都需要啟動時印出的 `#token=` 網址中的權杖，且必須同源；`--host 0.0.0.0` 可選擇開放給 Tailscale 或區域網路，仍受權杖保護。
 
 ---

@@ -81,7 +81,9 @@
     "check:docs": "node scripts/check-doc-links.mjs",
     "check:assets": "node scripts/check-assets.mjs",
     "check:sensitive": "node scripts/check-sensitive.mjs",
-    "check:factgate": "pnpm typecheck && pnpm test:factgate && pnpm build && pnpm check:cli && pnpm check:docs && pnpm check:assets && pnpm check:sensitive",
+    "check:ci": "node --test scripts/ci-scope.test.mjs",
+    "check:package-smoke": "node scripts/smoke-package.mjs",
+    "check:factgate": "pnpm typecheck && pnpm test:factgate && pnpm build && pnpm check:ci && pnpm check:cli && pnpm check:docs && pnpm check:assets && pnpm check:sensitive",
     "check": "pnpm check:factgate && pnpm check:python:raw",
     "test:all": "pnpm check",
     "start": "python3 runtime/harness.py ui"

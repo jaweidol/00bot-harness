@@ -34,6 +34,7 @@ ITEM_ID = re.compile(r"(?:queue|repair|discovery|self):[A-Za-z0-9][A-Za-z0-9._-]
 COMMIT = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 SIGNATURE = re.compile(r"sha256:[a-f0-9]{64}")
+SKILL_ROUTE = re.compile(r"00bot-[a-z0-9]+(?:-[a-z0-9]+)*/[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
 ABSOLUTE_PATH = re.compile(r"""(?<![\w./])(?:[A-Za-z]:)?[/\\][^\s"'`]*""")
 SECRET = re.compile(
@@ -273,12 +274,15 @@ def _call(source: dict) -> dict:
         "stage": stage if stage in STAGES else "unknown",
         "model": _text(source.get("model"), 128) or None,
         "usage": {key: counters[key] for key in token_usage.COUNTERS},
-        **_numbers(source, "iteration", "exitCode", "costUsd", "budgetUsd"), **_flags(source, "timedOut"),
+        **_numbers(source, "iteration", "exitCode", "costUsd", "budgetUsd"), **_flags(source, "timedOut", "usageLimit"),
         **_choices(source, route=("core", "fast", "explicit", "default"), routeReason=ROUTE_REASONS,
-                   contextMode=("off", "standard", "low-cache")),
-        **_counts(source, "promptCharsBefore", "promptChars", "prefixChars"),
-        **_identifiers(source, prefixSha256=DIGEST),
+                   contextMode=("off", "standard", "low-cache"),
+                   skillDecision=("selected", "none", "clarify", "menu", "error")),
+        **_counts(source, "promptCharsBefore", "promptChars", "prefixChars", "skillContextChars"),
+        **_identifiers(source, prefixSha256=DIGEST, skillContextSha256=DIGEST),
     }
+    if _identifier(source.get("skillRoute"), SKILL_ROUTE):
+        call["skillRoute"] = source["skillRoute"]
     if _identifier(source.get("task"), factory_plan.TASK_ID):
         call["task"] = source["task"]
     return call
@@ -319,9 +323,39 @@ def _detail(record: dict) -> dict:
         for key in ("coreModel", "fastModel"):
             if isinstance(routing.get(key), str):
                 run["routing"][key] = _text(routing[key], 128)
+        skills = routing.get("skills")
+        if isinstance(skills, dict):
+            run["routing"]["skills"] = {
+                **_flags(skills, "enabled", "contentLoaded", "truncated"),
+                **_choices(
+                    skills,
+                    decision=("pending", "disabled", "selected", "none", "clarify", "menu", "error"),
+                ),
+                **_counts(
+                    skills,
+                    "contextChars",
+                    "sourceChars",
+                    "savedChars",
+                    "budgetChars",
+                ),
+                **_identifiers(skills, prefixSha256=DIGEST, sourceSha256=DIGEST),
+                "references": [
+                    path for path in _texts(skills.get("references"))
+                    if path.startswith("skills/") and ".." not in path
+                ],
+                "omittedReferences": [
+                    path for path in _texts(skills.get("omittedReferences"))
+                    if path.startswith("skills/") and ".." not in path
+                ],
+            }
+            for key in ("skillId", "routeId", "error"):
+                if isinstance(skills.get(key), str):
+                    run["routing"]["skills"][key] = _text(skills[key], 160)
+            if isinstance(skills.get("matchedTerms"), list):
+                run["routing"]["skills"]["matchedTerms"] = _texts(skills["matchedTerms"])[:8]
     if isinstance(record.get("limits"), dict):
         run["limits"] = _numbers(record["limits"], "jobs", "maxMinutes", "maxIterations", "maxRounds",
-                                 "runnerTimeoutSec", "budgetUsd")
+                                 "runnerTimeoutSec", "plannerTimeoutSec", "reviewerTimeoutSec", "budgetUsd")
     if isinstance(record.get("models"), dict):
         run["models"] = {stage: _text(record["models"].get(stage), 128) for stage in STAGES}
     run["iterations"] = [_iteration(entry) for entry in _objects(record.get("iterations"))]

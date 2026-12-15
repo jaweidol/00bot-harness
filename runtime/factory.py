@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -19,11 +20,18 @@ import factory_git
 import factory_memory
 import factory_plan
 import factory_review
+import factory_telemetry
+import skill_router
 import token_usage
 from factory_review import scrub
 from factory_routing import ModelPolicy, PromptContext, Route, context_mode
 
 
+DIRECT_FIX_TASK = {
+    "id": "fix", "role": "developer", "dependsOn": [],
+    "goal": "Make the failing verification checks pass. Change the implementation, not the checks or tests.",
+}
+STAGE_TIMEOUT_KEYS = {"planner": "plannerTimeoutSec", "reviewer": "reviewerTimeoutSec"}
 RUN_ID_PATTERN = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}")
 
 
@@ -45,18 +53,25 @@ class FactoryRun:
 
     def __init__(
         self, workspace: Path, goal: str, runner: str, policy: ModelPolicy, limits: dict,
-        optimize_context: bool, reuse_lessons: bool, retry: bool,
+        optimize_context: bool, reuse_lessons: bool, retry: bool, route_skills: bool = True,
     ):
         self.workspace = workspace
         self.goal = scrub(goal)
         self.runner = runner
         self.policy = policy
         self.retry = retry
+        self.route_skills = route_skills
+        self._skill_packet: Optional[dict] = None
         self.protect_checks = False
         self.routing = {
             "coreModel": scrub(policy.core_model), "fastModel": scrub(policy.fast_model),
             "optimizeContext": optimize_context, "reuseLessons": reuse_lessons,
             "lessonsRecalled": 0, "lessonsLearned": 0,
+            "skills": {
+                "enabled": route_skills,
+                "decision": "pending" if route_skills else "disabled",
+                "contentLoaded": False,
+            },
         }
         self.limits = limits
         self.run_id = state.new_run_id()
@@ -68,6 +83,13 @@ class FactoryRun:
         self.iterations: list[dict] = []
         self.rejected_trees: set[str] = set()
         self.review_findings = ""
+        self.resume_plan: Optional[dict] = None
+        self.direct_fix = True
+        self.speculative_review = False
+        self.parallel_checks = False
+        self._pending_review: Optional[tuple] = None
+        self.failure_class: Optional[str] = None
+        self.failure_text = ""
         self.record = {
             "schemaVersion": 1, "workflow": "factory", "runId": self.run_id,
             "startedAt": state.now_iso(), "runner": runner,
@@ -93,6 +115,11 @@ class FactoryRun:
             for stage in self.record["models"]
         }
         self.record["costUsd"] = float(self.spent) if self.calls and self.cost_known else None
+        durations: dict = {}
+        for call in self.calls:
+            if isinstance(call.get("durationMs"), int):
+                durations[call["stage"]] = durations.get(call["stage"], 0) + call["durationMs"]
+        self.record["durationMsByStage"] = durations
         state.write_json_atomic(self.record_path, self.record)
 
     def finish(self, outcome: str, reason: str = "") -> dict:
@@ -103,6 +130,16 @@ class FactoryRun:
         )
         if reason:
             self.record["reason"] = scrub(reason)[:4096]
+        failure = self.failure_class or factory_telemetry.classify_reason(outcome, reason)
+        if failure:
+            self.record["failureClass"] = failure
+        if self.failure_class == "usage-limit":
+            try:
+                pause = factory_telemetry.retry_after_sec(self.failure_text)
+                self.record["cooldown"] = factory_telemetry.set_cooldown(
+                    self.workspace, self.runner, "provider usage limit", pause)
+            except OSError:
+                self.record["cooldownSaveFailed"] = True
         self.save("finished")
         if (self.routing["reuseLessons"] and outcome == "converged" and not self.record.get("selfUpgrade")
                 and self.record.get("candidateCommit")
@@ -119,6 +156,7 @@ class FactoryRun:
             "runId", "runner", "outcome", "converged", "builderRan", "iterationsExecuted", "usage",
             "costUsd", "reason", "base", "mainTreeDirty", "branch", "candidateCommit", "worktree",
             "failureSignature", "usageByStage", "cleanupError", "parentRunId", "routing",
+            "failureClass", "durationMsByStage", "resumedFrom", "cooldown",
         ) if key in self.record}
         summary["record"] = f"$ZEROBOT_HOME/{state.state_relative(self.record_path)}"
         if outcome == "planned":
@@ -132,14 +170,16 @@ class FactoryRun:
             } for iteration in self.iterations]
         return summary
 
-    def timeout(self) -> float:
+    def timeout(self, stage: Optional[str] = None) -> float:
+        """Seconds left for the next runner call, capped by the stage's own limit when it has one."""
         stop = state.stop_requested(self.workspace)
         if stop:
             raise RunHalted("stopped", f"stop file present ({stop})")
         remaining = self.deadline - time.monotonic()
         if remaining <= 0:
             raise RunHalted("limit", "--max-minutes reached")
-        return min(remaining, self.limits["runnerTimeoutSec"])
+        key = STAGE_TIMEOUT_KEYS.get(stage or "", "runnerTimeoutSec")
+        return min(remaining, self.limits.get(key) or self.limits["runnerTimeoutSec"])
 
     def allowance(self, workers: int = 1) -> Optional[float]:
         if self.budget is None:
@@ -167,7 +207,18 @@ class FactoryRun:
             "route": route.tier, "routeReason": route.reason, **prompt,
             "usage": turn.get("usage"), "costUsd": cost, "budgetUsd": allowance,
             "exitCode": turn["exit_code"], "timedOut": turn["timed_out"],
+            "usageLimit": bool(turn.get("usage_limit")),
+            "durationMs": turn.get("duration_ms"),
         }
+        failure = factory_telemetry.classify(turn)
+        detail = ""
+        if failure:
+            call["failureClass"] = failure
+            detail = scrub(str(turn.get("summary") or "")).strip()[-300:]
+            if detail and failure not in ("timeout",):
+                call["errorTail"] = detail
+            if self.failure_class is None:
+                self.failure_class, self.failure_text = failure, str(turn.get("summary") or "")
         if task:
             call["task"] = task
         self.calls.insert(len(self.calls) if index is None else index, call)
@@ -181,23 +232,85 @@ class FactoryRun:
             raise RunHalted("limit", f"{stage} timed out")
         if turn["exit_code"]:
             label = f"{stage} {task}" if task else stage
+            if turn.get("usage_limit"):
+                raise RunHalted("failed", "Model provider usage limit reached")
+            # Raw runner output stays in the run record's errorTail, never in the returned reason.
             raise RunHalted("failed", f"{label} exited with code {turn['exit_code']}")
 
     def prompt_context(self, stage: str, route: Route) -> PromptContext:
         mode = context_mode(self.routing["optimizeContext"], self.calls, stage, scrub(route.model))
         return PromptContext(mode)
 
+    def skill_context(self) -> str:
+        """Resolve once so retries and parallel builders reuse one cache-stable capsule."""
+        if not self.route_skills:
+            return ""
+        if self._skill_packet is not None:
+            return self._skill_packet["text"]
+        try:
+            packet = skill_router.route_and_load(self.goal, max_chars=3_200)
+            routing = packet["routing"]
+            selected = routing.get("selected") or {}
+            references = [item["path"] for item in packet.get("references", [])]
+            self.routing["skills"] = {
+                "enabled": True,
+                "decision": routing["decision"],
+                "contentLoaded": packet["contentLoaded"],
+                "skillId": scrub(selected.get("skillId", "")) or None,
+                "routeId": scrub(selected.get("routeId", "")) or None,
+                "matchedTerms": [scrub(item)[:80] for item in selected.get("matchedTerms", [])[:8]],
+                "contextChars": packet["chars"],
+                "sourceChars": packet.get("sourceChars", 0),
+                "savedChars": packet.get("savedChars", 0),
+                "budgetChars": packet["budgetChars"],
+                "truncated": packet["truncated"],
+                "references": references,
+                "omittedReferences": packet.get("omittedReferences", []),
+                "prefixSha256": packet.get("cache", {}).get("prefixSha256"),
+                "sourceSha256": packet.get("cache", {}).get("sourceSha256"),
+            }
+            self._skill_packet = packet
+            self.save()
+            return packet["text"]
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.routing["skills"] = {
+                "enabled": True,
+                "decision": "error",
+                "contentLoaded": False,
+                "error": scrub(str(exc))[:512],
+            }
+            self._skill_packet = {
+                "text": "",
+                "routing": {"decision": "error", "selected": None},
+                "contentLoaded": False,
+                "references": [],
+            }
+            return ""
+
+    def prompt_receipt(self, stage: str, brief: str, context: PromptContext) -> dict:
+        receipt = context.metadata(stage, brief)
+        skills = self.routing.get("skills", {})
+        if skills.get("enabled") and skills.get("decision") != "disabled":
+            receipt["skillDecision"] = skills.get("decision")
+            receipt["skillContextChars"] = skills.get("contextChars", 0)
+            if skills.get("skillId") and skills.get("routeId"):
+                receipt["skillRoute"] = f"{skills['skillId']}/{skills['routeId']}"
+            if skills.get("prefixSha256"):
+                receipt["skillContextSha256"] = skills["prefixSha256"]
+        return receipt
+
     def observe(self, stage: str, prompt: Callable[..., str], *args, **kwargs) -> dict:
         factory_git.assert_checkout(self.worktree, self.branch, self.head)
         allowance = self.allowance()
         route = self.policy.observer(stage)
         context = self.prompt_context(stage, route)
-        brief = prompt(*args, context=context, **kwargs)
+        skill_context = self.skill_context()
+        brief = prompt(*args, context=context, skill_context=skill_context, **kwargs)
         turn = agent_runners.run_observer(
             runner=self.runner, worktree=self.worktree, brief=brief, model=route.model,
-            budget_usd=allowance, timeout_sec=self.timeout(), scratch_dir=self.record_path.parent,
+            budget_usd=allowance, timeout_sec=self.timeout(stage), scratch_dir=self.record_path.parent,
         )
-        self.account(stage, turn, allowance, route, context.metadata(stage, brief))
+        self.account(stage, turn, allowance, route, self.prompt_receipt(stage, brief, context))
         factory_git.assert_checkout(self.worktree, self.branch, self.head)
         return factory_review.parse_reply(turn["summary"])
 
@@ -218,7 +331,9 @@ class FactoryRun:
                 for task in batch:
                     route = self.policy.builder(self.goal, plan, task, retry)
                     context = self.prompt_context("builder", route)
-                    brief = factory_review.builder_prompt(self.goal, plan, task, feedback, context=context)
+                    brief = factory_review.builder_prompt(
+                        self.goal, plan, task, feedback, context=context, skill_context=self.skill_context()
+                    )
                     future = pool.submit(
                         agent_runners.run_round, runner=self.runner, worktree=checkouts[task["id"]],
                         goal_line="Implement the assigned factory task.", brief=brief,
@@ -226,7 +341,7 @@ class FactoryRun:
                         runner_version=self.record["runnerVersion"], budget_usd=allowance,
                         timeout_sec=timeout, scratch_dir=self.record_path.parent,
                     )
-                    futures[future] = task["id"], route, context.metadata("builder", brief)
+                    futures[future] = task["id"], route, self.prompt_receipt("builder", brief, context)
                 failures = {}
                 for future in as_completed(futures):
                     task_id, route, prompt = futures[future]
@@ -272,7 +387,43 @@ class FactoryRun:
             self.save()
         return ""
 
+    def start_review(self, iteration: dict) -> tuple:
+        """Start the read-only review of the integration worktree while checks run in their own checkout."""
+        route = self.policy.observer("reviewer")
+        context = self.prompt_context("reviewer", route)
+        brief = factory_review.review_prompt(
+            self.worktree, self.base, self.goal, iteration["plan"], [], self.review_findings,
+            context=context, skill_context=self.skill_context(), pending=True,
+        )
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(
+            agent_runners.run_observer, runner=self.runner, worktree=self.worktree, brief=brief, model=route.model,
+            budget_usd=None, timeout_sec=self.timeout("reviewer"), scratch_dir=self.record_path.parent,
+        )
+        pool.shutdown(wait=False)
+        return future, route, self.prompt_receipt("reviewer", brief, context)
+
+    def finish_review(self, pending: tuple) -> dict:
+        future, route, receipt = pending
+        turn = future.result()
+        self.account("reviewer", turn, None, route, receipt)
+        factory_git.assert_checkout(self.worktree, self.branch, self.head)
+        return factory_review.parse_reply(turn["summary"])
+
     def verify_and_review(self, iteration: dict, steps: list[dict]) -> str:
+        try:
+            return self._verify_and_review(iteration, steps)
+        finally:
+            if self._pending_review is not None:
+                # Checks failed, so the early review is discarded. Its call is still recorded and paid for.
+                pending, self._pending_review = self._pending_review, None
+                iteration["speculativeReview"] = "discarded"
+                try:
+                    self.finish_review(pending)
+                except (RunHalted, OSError, RuntimeError, ValueError):
+                    pass
+
+    def _verify_and_review(self, iteration: dict, steps: list[dict]) -> str:
         self.timeout()
         self.save("verifying")
         path = self.worktree.with_name(f"{self.run_id}-verify")
@@ -286,7 +437,13 @@ class FactoryRun:
             tree = state.git(checkout, ["rev-parse", "HEAD^{tree}"]).stdout.strip()
             if tree in self.rejected_trees:
                 raise RunHalted("failed", f"Previously rejected candidate has no new changes. {self.review_findings}")
-            executed = autopilot._verify(checkout, steps, self.deadline, None)
+            if self.speculative_review and self.budget is None:
+                self._pending_review = self.start_review(iteration)
+            if self.parallel_checks and len(steps) > 1:
+                iteration["parallelChecks"] = True
+                executed = autopilot._verify(checkout, steps, self.deadline, None, parallel=True)
+            else:
+                executed = autopilot._verify(checkout, steps, self.deadline, None)
             results = [entry["result"] for entry in executed]
             iteration["checks"] = [{k: v for k, v in result.items() if k != "argv"} for result in results]
             factory_git.check_position(checkout, "", self.head)
@@ -306,10 +463,15 @@ class FactoryRun:
                     iteration["status"] = "verification-failed"
                     return blocker
         self.save("reviewing")
-        reply = self.observe(
-            "reviewer", factory_review.review_prompt, self.worktree, self.base, self.goal,
-            iteration["plan"], results, self.review_findings,
-        )
+        if self._pending_review is not None:
+            pending, self._pending_review = self._pending_review, None
+            iteration["speculativeReview"] = "used"
+            reply = self.finish_review(pending)
+        else:
+            reply = self.observe(
+                "reviewer", factory_review.review_prompt, self.worktree, self.base, self.goal,
+                iteration["plan"], results, self.review_findings,
+            )
         review = factory_review.validate_review(reply)
         iteration["review"] = review
         if not review["approved"]:
@@ -321,7 +483,9 @@ class FactoryRun:
         return ""
 
     def iterate(self, steps: list[dict], plan_only: bool) -> str:
-        self.record["runnerVersion"] = scrub(agent_runners.cli_version(self.runner, self.timeout()))
+        check = agent_runners.preflight(self.runner, self.timeout())
+        self.record["runnerVersion"] = scrub(check["version"])
+        self.record["runnerAuth"] = check["auth"]
         issue = ""
         contract = None
         lessons = []
@@ -338,11 +502,22 @@ class FactoryRun:
                     self.routing["lessonsRecalled"] = len(lessons)
                 except Exception:
                     self.routing["recallFailed"] = True
-            reply = self.observe(
-                "planner", factory_plan.planning_prompt, self.goal, iteration["project"], steps, issue,
-                contract=contract, lessons=lessons,
-            )
-            plan = factory_plan.validate_plan(reply)
+            previous = self.iterations[-2] if len(self.iterations) > 1 else None
+            if len(self.iterations) == 1 and self.resume_plan is not None:
+                # Reuse the plan an earlier run already paid for instead of calling the planner again.
+                plan = factory_plan.validate_plan(self.resume_plan)
+            elif (self.direct_fix and previous is not None and previous.get("status") == "verification-failed"
+                  and not previous.get("directFix")):
+                # A failed check is narrow feedback: send it straight to one builder. Replan only if the
+                # direct fix fails too, or after a review rejection or merge conflict.
+                plan = {**self.iterations[0]["plan"], "tasks": [dict(DIRECT_FIX_TASK)]}
+                iteration["directFix"] = True
+            else:
+                reply = self.observe(
+                    "planner", factory_plan.planning_prompt, self.goal, iteration["project"], steps, issue,
+                    contract=contract, lessons=lessons,
+                )
+                plan = factory_plan.validate_plan(reply)
             if len(self.iterations) > 1:
                 original = self.iterations[0]["plan"]
                 plan["requirements"] = original["requirements"]
@@ -414,7 +589,10 @@ def run_factory(
     max_minutes: float = 30.0, runner_timeout: float = 900.0, verify_timeout: float = autopilot.DEFAULT_VERIFY_TIMEOUT,
     budget_usd: Optional[float] = None, keep_failed: bool = False, base: str = "HEAD", plan_only: bool = False,
     *, core_model: str = "", fast_model: str = "", optimize_context: bool = True, reuse_lessons: bool = True,
-    item: Optional[dict] = None, parent_run_id: Optional[str] = None, retry: bool = False, _lock_held: bool = False,
+    route_skills: bool = True, item: Optional[dict] = None, parent_run_id: Optional[str] = None,
+    retry: bool = False, resume_from: Optional[str] = None,
+    planner_timeout: Optional[float] = None, reviewer_timeout: Optional[float] = None, direct_fix: bool = True,
+    speculative_review: bool = False, parallel_checks: bool = False, _lock_held: bool = False,
 ) -> dict:
     workspace = Path(workspace).resolve()
     runner = runner.lower().strip()
@@ -423,24 +601,50 @@ def run_factory(
                        for name in names)
     policy = ModelPolicy(*names) if valid_models else ModelPolicy()
     limits = {"jobs": jobs, "maxIterations": max_rounds, "maxMinutes": max_minutes,
-              "runnerTimeoutSec": runner_timeout, "budgetUsd": budget_usd}
-    run = FactoryRun(workspace, goal, runner, policy, limits, optimize_context, reuse_lessons, retry)
+              "runnerTimeoutSec": runner_timeout, "budgetUsd": budget_usd,
+              "plannerTimeoutSec": planner_timeout or runner_timeout,
+              "reviewerTimeoutSec": reviewer_timeout or runner_timeout}
+    run = FactoryRun(
+        workspace, goal, runner, policy, limits, optimize_context, reuse_lessons, retry, route_skills
+    )
     try:
         agent_runners.validate_runner(runner)
         validate_factory_options(runner, jobs)
         if type(max_rounds) is not int or not 1 <= max_rounds <= 10:
             raise ValueError("--max-iterations must be between 1 and 10")
         autopilot.validate_limits(runner, max_rounds, max_minutes, runner_timeout, budget_usd)
+        for value, flag in ((planner_timeout, "--planner-timeout"), (reviewer_timeout, "--reviewer-timeout")):
+            if value is not None:
+                if type(value) not in (int, float) or not math.isfinite(value):
+                    raise ValueError(f"{flag} must be a number of seconds")
+                autopilot._bounded_timeout(value, autopilot.MAX_RUNNER_TIMEOUT, flag)
         if not workspace.is_dir() or not goal.strip() or not base.strip() or base.startswith("-"):
             raise ValueError("factory requires a project directory, a goal and a valid Git base")
         if not valid_models:
             raise ValueError("invalid factory model")
-        if type(optimize_context) is not bool or type(reuse_lessons) is not bool or type(retry) is not bool:
-            raise ValueError("factory context, lesson and retry settings must be booleans")
+        if (type(optimize_context) is not bool or type(reuse_lessons) is not bool
+                or type(route_skills) is not bool or type(retry) is not bool):
+            raise ValueError("factory context, lesson, Skill and retry settings must be booleans")
         if parent_run_id is not None:
             if not isinstance(parent_run_id, str) or not RUN_ID_PATTERN.fullmatch(parent_run_id):
                 raise ValueError("invalid parent factory run ID")
             run.record["parentRunId"] = parent_run_id
+        if any(type(flag) is not bool for flag in (direct_fix, speculative_review, parallel_checks)):
+            raise ValueError("direct fix, speculative review and parallel check settings must be booleans")
+        run.parallel_checks = parallel_checks
+        run.direct_fix = direct_fix
+        run.routing["directFix"] = direct_fix
+        run.speculative_review = speculative_review
+        if speculative_review:
+            # A Claude spend cap is split per call, so early review only runs without --budget-usd.
+            run.routing["speculativeReview"] = budget_usd is None
+        if resume_from is not None:
+            run.resume_plan = _resume_plan(workspace, resume_from, run.goal)
+            run.record["resumedFrom"] = resume_from
+        pause = factory_telemetry.active_cooldown(workspace, runner)
+        if pause:
+            raise RunHalted("refused", f"{runner} hit a provider usage limit; paused until {pause['until']}. "
+                                       "Delete the project cooldown.json in ZEROBOT_HOME to retry sooner.")
         run.record.update(limits=limits, planOnly=plan_only)
         if budget_usd is not None:
             run.budget = Decimal(str(budget_usd))
@@ -461,3 +665,23 @@ def run_factory(
         return run.finish("refused", str(exc))
     except (OSError, RuntimeError, ValueError) as exc:
         return run.finish("failed" if run.iterations else "refused", str(exc))
+
+
+def _resume_plan(workspace: Path, run_id: str, goal: str) -> dict:
+    """Load the validated plan of an earlier run for the same goal, so a retry skips the planner."""
+    if not isinstance(run_id, str) or not RUN_ID_PATTERN.fullmatch(run_id):
+        raise ValueError("invalid --resume run ID")
+    path = state.run_paths(workspace, run_id)["run_dir"] / "run.json"
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError(f"no factory run record for --resume {run_id}") from None
+    if not isinstance(record, dict) or record.get("workflow") != "factory":
+        raise ValueError(f"run {run_id} is not a factory run")
+    if record.get("goal") != goal:
+        raise ValueError(f"run {run_id} had a different goal; --resume only reuses a plan for the same goal")
+    iterations = record.get("iterations") or []
+    plan = iterations[0].get("plan") if iterations and isinstance(iterations[0], dict) else None
+    if not isinstance(plan, dict):
+        raise ValueError(f"run {run_id} has no saved plan to resume from")
+    return factory_plan.validate_plan(plan)

@@ -1,0 +1,446 @@
+{
+  "schemaVersion": 1,
+  "defaultMaxChars": 4200,
+  "minimumScore": 6,
+  "maxCandidates": 3,
+  "skills": [
+    {
+      "id": "00bot-audit",
+      "entry": "skills/00bot-audit/SKILL.md",
+      "intent": [
+        "audit",
+        "code review",
+        "repository health",
+        "inspect repository",
+        "security review",
+        "database audit",
+        "performance review",
+        "test gate audit",
+        "项目体检",
+        "代码审查",
+        "审计",
+        "安全检查",
+        "数据库审计",
+        "性能审计"
+      ],
+      "routes": [
+        {
+          "id": "health",
+          "aliases": ["health", "audit", "inspect", "体检", "全局审查"],
+          "triggers": ["repository health", "unknown risk", "project check", "项目体检", "风险初筛"],
+          "references": ["skills/00bot-audit/references/health-check.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "security",
+          "aliases": ["security", "auth", "permissions", "安全", "鉴权", "授权"],
+          "triggers": ["security boundary", "tenant isolation", "vulnerability", "secret leak", "权限越权", "密钥泄露"],
+          "references": ["skills/00bot-audit/references/security-boundary.md"],
+          "mode": "read-only",
+          "priority": 100
+        },
+        {
+          "id": "code",
+          "aliases": ["code", "quality", "complexity", "代码质量", "复杂度"],
+          "triggers": ["code quality", "incorrect behavior", "concurrency edge case", "过度设计", "异常边界"],
+          "references": ["skills/00bot-audit/references/code-quality.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "structure",
+          "aliases": ["structure", "modules", "architecture", "结构", "模块", "架构"],
+          "triggers": ["module ownership", "dependency graph", "split monolith", "目录重组", "依赖重组"],
+          "references": ["skills/00bot-audit/references/module-structure.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "ui",
+          "aliases": ["ui", "ux", "frontend", "design tokens", "界面", "前端"],
+          "triggers": ["visual hierarchy", "responsive layout", "style coupling", "视觉层级", "响应式"],
+          "references": ["skills/00bot-audit/references/frontend-ui-audit.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "db",
+          "aliases": ["db", "database", "sql", "migration", "数据库", "迁移"],
+          "triggers": ["query plan", "index audit", "transaction idempotency", "索引审计", "事务幂等"],
+          "references": ["skills/00bot-audit/references/database-audit.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
+        {
+          "id": "perf",
+          "aliases": ["perf", "performance", "latency", "性能", "延迟"],
+          "triggers": ["hot path", "event loop", "memory pressure", "token efficiency", "热路径", "内存压力"],
+          "references": ["skills/00bot-audit/references/app-performance.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "pipeline",
+          "aliases": ["pipeline", "batch", "artifacts", "管线", "批处理", "产物"],
+          "triggers": ["offline job", "small file fragmentation", "batch efficiency", "离线任务", "小文件碎片"],
+          "references": ["skills/00bot-audit/references/pipeline-efficiency.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "test",
+          "aliases": ["test", "tests", "ci", "gates", "测试", "门禁"],
+          "triggers": ["test suite audit", "coverage gap", "incremental checks", "测试缺口", "增量门禁"],
+          "references": ["skills/00bot-audit/references/test-and-gates.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
+        {
+          "id": "design-docs",
+          "aliases": ["design-docs", "product docs", "设计文档", "产品规范"],
+          "triggers": ["DESIGN.json", "DESIGN.md", "PRODUCT.md", "design token documentation"],
+          "references": ["skills/00bot-audit/references/frontend-design-docs.md"],
+          "mode": "doc-write",
+          "priority": 70
+        },
+        {
+          "id": "agents",
+          "aliases": ["agents", "agent docs", "代理文档"],
+          "triggers": ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "agent instructions"],
+          "references": ["skills/00bot-audit/references/agent-docs-business.md"],
+          "mode": "doc-write",
+          "priority": 70
+        },
+        {
+          "id": "skill-repo",
+          "aliases": ["skill-repo", "skills", "prompts", "技能仓库"],
+          "triggers": ["skill routing", "progressive disclosure", "subagent framework", "技能路由", "渐进披露"],
+          "references": ["skills/00bot-audit/references/agent-skills-framework.md"],
+          "mode": "doc-write",
+          "priority": 90
+        }
+      ]
+    },
+    {
+      "id": "00bot-bot",
+      "entry": "skills/00bot-bot/SKILL.md",
+      "intent": [
+        "design a bot",
+        "single-purpose bot",
+        "meta-bot",
+        "routine healthcheck",
+        "transcript healthcheck",
+        "bot fleet",
+        "定时唤醒",
+        "对话摩擦",
+        "单职责 bot"
+      ],
+      "routes": [
+        {
+          "id": "design",
+          "aliases": ["design", "probe", "设计", "探针"],
+          "triggers": ["four-part rubric", "single-purpose bot", "4-probe", "四段式", "行为探针"],
+          "references": ["skills/00bot-bot/references/design-and-probes.md"],
+          "allowImplementation": true,
+          "mode": "controlled-write",
+          "priority": 90
+        },
+        {
+          "id": "healthcheck",
+          "aliases": ["healthcheck", "routine-check", "transcript-check", "巡检", "体检"],
+          "triggers": ["token waste", "wake waste", "repeated friction", "定时唤醒浪费", "重复摩擦"],
+          "references": ["skills/00bot-bot/references/fleet-healthchecks.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
+        {
+          "id": "ui",
+          "aliases": ["ui", "webhook", "dashboard", "面板"],
+          "triggers": ["webhook relay", "sender key", "local dashboard", "本地面板"],
+          "references": ["skills/00bot-bot/references/make-bot-ui.md"],
+          "mode": "controlled-write",
+          "priority": 70
+        },
+        {
+          "id": "poteto",
+          "aliases": ["poteto", "minimal diff", "最小改动"],
+          "triggers": ["unslopped prose", "runtime proof", "laziness protocol", "运行态证明"],
+          "references": ["skills/00bot-bot/references/poteto-mode.md"],
+          "mode": "guidance",
+          "priority": 60
+        }
+      ]
+    },
+    {
+      "id": "00bot-copy",
+      "entry": "skills/00bot-copy/SKILL.md",
+      "intent": [
+        "copy",
+        "proofread",
+        "polish",
+        "rewrite user-facing",
+        "user-facing documentation",
+        "compliance wording",
+        "prose tone",
+        "tone check",
+        "文案",
+        "润色",
+        "改写",
+        "去AI味",
+        "文风体检",
+        "合规表述"
+      ],
+      "routes": [
+        {
+          "id": "review",
+          "aliases": ["review", "proofread", "审校", "校对"],
+          "triggers": ["AI-ism", "engineering jargon", "fact-check copy", "合规红线", "去黑话"],
+          "references": ["skills/00bot-copy/references/copy-audit.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "polish",
+          "aliases": ["polish", "rewrite", "润色", "重写"],
+          "triggers": ["improve readability", "restructure narrative", "reader perspective", "提升可读性", "读者视角"],
+          "references": ["skills/00bot-copy/references/copy-polish.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "draft",
+          "aliases": ["draft", "writer", "起草", "初稿"],
+          "triggers": ["code-grounded documentation", "product guide", "readme draft", "产品说明", "用户指南"],
+          "references": ["skills/00bot-copy/references/copy-draft.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "tone",
+          "aliases": ["tone", "tone-check", "去AI味", "去AI腔", "文风体检", "风格体检"],
+          "triggers": [
+            "prose tone check",
+            "writing signal review",
+            "before and after writing metrics",
+            "模板化表达",
+            "重复句式",
+            "前后文风对比",
+            "文字节奏"
+          ],
+          "references": ["skills/00bot-copy/references/tone-check.md"],
+          "mode": "read-only",
+          "priority": 85
+        },
+        {
+          "id": "rules",
+          "aliases": ["rules", "COPY_RULES", "规则"],
+          "triggers": ["compliance playbook", "tone guide", "合规清单", "语气清单"],
+          "references": ["skills/00bot-copy/references/rules-governance.md"],
+          "mode": "doc-write",
+          "priority": 70
+        }
+      ]
+    },
+    {
+      "id": "00bot-diagnose",
+      "entry": "skills/00bot-diagnose/SKILL.md",
+      "intent": [
+        "diagnose",
+        "runtime failure",
+        "request failure",
+        "trace request",
+        "bug recording",
+        "real-device test",
+        "故障排查",
+        "接口报错",
+        "录屏分析",
+        "真机验证"
+      ],
+      "routes": [
+        {
+          "id": "request",
+          "aliases": ["request", "trace", "debug", "请求", "链路"],
+          "triggers": ["first failing boundary", "gateway error", "webhook failure", "首个失败边界", "网关报错"],
+          "references": ["skills/00bot-diagnose/references/request-diagnosis.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
+        {
+          "id": "video",
+          "aliases": ["video", "recording", "录屏", "视频"],
+          "triggers": ["frame timeline", "decoded frame", "bug recording", "帧时间线", "故障录像"],
+          "references": [
+            "skills/00bot-diagnose/references/video-sources.md",
+            "skills/00bot-diagnose/references/video-frame-review.md"
+          ],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "device",
+          "aliases": ["device", "android", "ios", "真机", "安卓"],
+          "triggers": ["appium", "xcuitest", "mobile mcp", "physical device", "物理设备"],
+          "references": [
+            "skills/00bot-diagnose/references/android-mobile-mcp.md",
+            "skills/00bot-diagnose/references/ios-appium-xcuitest.md"
+          ],
+          "referenceTriggers": {
+            "skills/00bot-diagnose/references/android-mobile-mcp.md": [
+              "android",
+              "安卓",
+              "mobile mcp"
+            ],
+            "skills/00bot-diagnose/references/ios-appium-xcuitest.md": [
+              "ios",
+              "iphone",
+              "ipad",
+              "xcuitest",
+              "appium"
+            ]
+          },
+          "mode": "authorized-external",
+          "priority": 80
+        }
+      ]
+    },
+    {
+      "id": "00bot-gate",
+      "entry": "skills/00bot-gate/SKILL.md",
+      "intent": [
+        "factgate",
+        "acceptance evidence",
+        "repair case",
+        "red green regression",
+        "release gate",
+        "deployment anchor",
+        "验收证据",
+        "红绿回归",
+        "发布门禁",
+        "部署锚点"
+      ],
+      "routes": [
+        {
+          "id": "verify",
+          "aliases": ["verify", "focused verification", "验证", "定向验证"],
+          "triggers": ["single page verification", "single api verification", "focused defect check", "单页面验证", "单接口验证"],
+          "references": ["skills/00bot-gate/references/local-verification.md"],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "acceptance",
+          "aliases": ["acceptance", "accept", "验收"],
+          "triggers": ["evidence manifest", "requirement case evidence", "acceptance coverage", "证据清单", "覆盖矩阵"],
+          "references": [
+            "skills/00bot-gate/references/execution-checklist.md",
+            "skills/00bot-gate/references/evidence-and-conclusions.md"
+          ],
+          "mode": "controlled-write",
+          "priority": 100
+        },
+        {
+          "id": "handoff",
+          "aliases": ["handoff", "交接", "交付报告"],
+          "triggers": ["acceptance report", "evidence-backed handoff", "验收报告", "证据交接"],
+          "references": [
+            "skills/00bot-gate/assets/report-template.md",
+            "skills/00bot-gate/references/evidence-and-conclusions.md"
+          ],
+          "mode": "read-only",
+          "priority": 80
+        },
+        {
+          "id": "repair",
+          "aliases": ["repair", "regression", "修复", "回归"],
+          "triggers": ["reproducible defect", "red green regression", "repair case", "可复现缺陷", "红绿回归"],
+          "references": ["skills/00bot-gate/references/repair-and-knowledge.md"],
+          "mode": "controlled-write",
+          "priority": 100
+        },
+        {
+          "id": "release",
+          "aliases": ["release", "发布", "发版"],
+          "triggers": ["production release", "release closure", "部署锚点", "生产发布"],
+          "references": ["skills/00bot-gate/references/candidate-review.md"],
+          "mode": "read-only",
+          "priority": 100
+        },
+        {
+          "id": "knowledge",
+          "aliases": ["knowledge", "artifact", "经验", "制品"],
+          "triggers": ["capture lesson", "evidence artifact", "knowledge note", "经验沉淀", "证据制品"],
+          "references": ["skills/00bot-gate/references/repair-and-knowledge.md"],
+          "mode": "controlled-write",
+          "priority": 70
+        },
+        {
+          "id": "plan",
+          "aliases": ["plan", "fixture", "route plan", "夹具", "路由计划"],
+          "triggers": ["notification matrix", "import preview", "non-production fixtures", "通知矩阵", "导入预览"],
+          "references": [
+            "skills/00bot-gate/references/delivery-plans.md",
+            "skills/00bot-gate/references/scenario-matrix.md"
+          ],
+          "mode": "read-only",
+          "priority": 70
+        }
+      ]
+    },
+    {
+      "id": "00bot-spec",
+      "entry": "skills/00bot-spec/SKILL.md",
+      "intent": [
+        "openspec",
+        "software proposal",
+        "specification change",
+        "register version",
+        "规格变更",
+        "需求提案",
+        "版本立项"
+      ],
+      "routes": [
+        {
+          "id": "version",
+          "aliases": ["version", "register", "版本", "立项"],
+          "triggers": ["register version", "factgate version", "版本登记", "语义版本"],
+          "references": ["skills/00bot-spec/references/openspec-phases.md"],
+          "mode": "controlled-write",
+          "priority": 90
+        },
+        {
+          "id": "explore",
+          "aliases": ["explore", "discovery", "探路", "调研"],
+          "triggers": ["read-only option analysis", "investigate constraints", "约束分析", "只读调研"],
+          "references": ["skills/00bot-spec/references/openspec-phases.md"],
+          "mode": "read-only",
+          "priority": 70
+        },
+        {
+          "id": "propose",
+          "aliases": ["propose", "proposal", "提案"],
+          "triggers": ["proposal.md", "tasks.md", "change design", "变更设计"],
+          "references": ["skills/00bot-spec/references/openspec-phases.md"],
+          "mode": "doc-write",
+          "priority": 90
+        },
+        {
+          "id": "apply",
+          "aliases": ["apply", "实施", "应用"],
+          "triggers": ["implement openspec tasks", "checked tasks", "规格任务", "任务清单"],
+          "references": ["skills/00bot-spec/references/openspec-phases.md"],
+          "mode": "implementation",
+          "priority": 80
+        },
+        {
+          "id": "archive",
+          "aliases": ["archive", "归档"],
+          "triggers": ["archive change", "completed specification", "完成规格", "归档变更"],
+          "references": ["skills/00bot-spec/references/openspec-phases.md"],
+          "mode": "controlled-write",
+          "priority": 70
+        }
+      ]
+    }
+  ]
+}

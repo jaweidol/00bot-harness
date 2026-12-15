@@ -105,14 +105,28 @@ Add `--plan-only` to stop after a read-only project audit and a planner call. Th
 | `--verify 'node --test test.js'` | Each occurrence supplies one argv command executed directly. Add `--verify 'pnpm test:ui'` if the project provides that UI suite. Omit `--verify` to use Autopilot's test detection. A full run requires a check. |
 | `--jobs 2`, `--max-iterations 3` | Defaults allow two concurrent builders (1–4) and three total iterations (1–10), including the first plan. |
 | `--max-minutes 30`, `--runner-timeout 900` | Defaults allow 30 minutes for the run and up to 900 seconds per runner call. |
+| `--planner-timeout 600`, `--reviewer-timeout 600` | Optional limits for each planning and review call. Both default to `--runner-timeout`, so builders can keep a longer limit than planning and review. Also accepted by `tick --factory`, `ui` and `evolve`. |
+| `--no-direct-fix` | By default, a failed check goes straight to one fix builder with the failure, without a new plan. The planner runs again only if that fix also fails, or after a review rejection or merge conflict. This flag restores a new plan after every failed check. |
+| `--speculative-review` | Opt-in. Start the read-only review while the checks run in their own checkout. The review is used only if every check passes, and is discarded (but still recorded and paid for) otherwise. Ignored with `--budget-usd`. Saves the review wait on passing iterations of projects with slow checks. |
+| `--parallel-checks` | Opt-in. Run the `--verify` steps at the same time, up to four at once, in the same checkout. Use only when the steps do not write the same files. |
 | `--verify-timeout 300` | Each verification step defaults to 300 seconds, with a maximum of 1800 seconds. |
 | `--budget-usd 2` | Optional Claude budget in USD for the whole run. Planning, building and review share it. Parallel builders split the remaining allowance. In-flight requests can exceed the reported balance. |
 | `--keep-failed` | Keep the failed integration worktree and branch for inspection. |
+| `--resume RUN_ID` | Reuse the saved plan of an earlier run with the same goal, such as a `--plan-only` run or one that timed out after planning, and skip the planner call. |
 | `--json` | Inspect the outcome and aggregate `usage` across roles and iterations. On success, use `branch` and `candidateCommit` to review the changes locally. |
 
 Merge conflicts, failed checks and findings from a fresh read-only review feed the next plan within the limits. A rejected candidate must change before another review. The run stops early if two consecutive iterations produce identical files and failure feedback. You decide when to merge, push and release the local candidate.
 
 In the JSON summary, `record` points to `$ZEROBOT_HOME/projects/<key>/runs/<run-id>/run.json`. Each `calls[]` entry represents one runner invocation, which can involve multiple model requests. It records `stage`, `iteration`, `usage`, `costUsd` and, for builders, `task`. `usageByStage` groups usage by `planner`, `builder` and `reviewer`.
+
+Each call also records `durationMs`, and a failed call records `failureClass` (`timeout`, `usage-limit`, `auth`, `budget` or `crash`) with a sanitized `errorTail`. The run records `durationMsByStage` and its own `failureClass`. Before planning, the factory checks that the runner is installed and, for Codex, signed in, so a signed-out CLI is refused in seconds. After a provider usage limit, the project pauses that runner until the time the provider names, or 15 minutes by default, and later runs and `tick --factory` cycles are refused without calling the runner. Delete `projects/<key>/cooldown.json` under `ZEROBOT_HOME` to retry sooner.
+
+```sh
+00bot stats --workspace .          # this project
+00bot stats --all-projects --json  # every project under ZEROBOT_HOME
+```
+
+`00bot stats` summarizes run records: build runs that converged, median time to converge, minutes lost to runs that ended without a result, failure classes and time per stage. Use it as the before and after benchmark for changes to the factory.
 
 ```sh
 00bot tick --factory --workspace . --runner codex --every 15m

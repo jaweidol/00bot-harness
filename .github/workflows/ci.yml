@@ -4,13 +4,137 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  zerozero-bot:
+  scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      docs: ${{ steps.scope.outputs.docs }}
+      assets: ${{ steps.scope.outputs.assets }}
+      python: ${{ steps.scope.outputs.python }}
+      factgate: ${{ steps.scope.outputs.factgate }}
+      package: ${{ steps.scope.outputs.package }}
+      matrix: ${{ steps.scope.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          force_full=false
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            if ! changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"; then
+              force_full=true
+            elif grep -Eq '^(\.github/(workflows|actions)/|scripts/ci-scope(\.test)?\.mjs$)' <<< "$changed"; then
+              force_full=true
+            fi
+          fi
+          if [[ "$force_full" == "true" ]]; then
+            cat >> "$GITHUB_OUTPUT" <<'EOF'
+          full=true
+          sensitive=true
+          docs=true
+          assets=true
+          python=true
+          factgate=true
+          package=true
+          matrix=true
+          EOF
+          else
+            node scripts/ci-scope.mjs \
+              --event "$EVENT_NAME" \
+              --ref "$REF_NAME" \
+              --base "$BASE_SHA" \
+              --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  light:
+    needs: scope
+    if: ${{ needs.scope.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-sensitive.mjs
+      - if: ${{ needs.scope.outputs.docs == 'true' }}
+        run: node scripts/check-doc-links.mjs
+      - if: ${{ needs.scope.outputs.assets == 'true' }}
+        run: node scripts/check-assets.mjs
+
+  python:
+    needs: scope
+    if: ${{ needs.scope.outputs.python == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # pyproject.toml declares requires-python >= 3.9, so test the oldest supported and a current release.
+        python: ["3.9", "3.12"]
+    name: python (${{ matrix.python }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:python
+
+  factgate:
+    needs: scope
+    if: ${{ needs.scope.outputs.factgate == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:factgate
+
+  package:
+    needs: scope
+    if: ${{ needs.scope.outputs.package == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -26,9 +150,20 @@ jobs:
           python-version: "3.12"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm check:python:raw
+      - if: ${{ needs.scope.outputs.factgate == 'true' }}
+        run: node bin/00bot.js gate -C examples/synthetic-shop check
+      - run: mkdir -p artifacts && pnpm pack --pack-destination artifacts
+      - run: node scripts/smoke-package.mjs artifacts/00bot-harness-*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 00bot-harness-package
+          path: artifacts/*
+          if-no-files-found: error
 
-  factgate:
+  cross-platform:
+    needs: scope
+    if: ${{ needs.scope.outputs.matrix == 'true' }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +180,60 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check:factgate
-      - run: node bin/00bot.js gate -C examples/synthetic-shop check
-      - run: pnpm pack --pack-destination artifacts
+      - run: pnpm typecheck
+      - run: pnpm test:factgate
+      - run: pnpm build
+      - run: pnpm check:cli
+
+  required:
+    if: ${{ always() }}
+    needs: [scope, light, python, factgate, package, cross-platform]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify every selected gate succeeded
+        shell: bash
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          FULL: ${{ needs.scope.outputs.full }}
+          DOCS: ${{ needs.scope.outputs.docs }}
+          ASSETS: ${{ needs.scope.outputs.assets }}
+          LIGHT_RESULT: ${{ needs.light.result }}
+          PYTHON_RESULT: ${{ needs.python.result }}
+          FACTGATE_RESULT: ${{ needs.factgate.result }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+          MATRIX_RESULT: ${{ needs.cross-platform.result }}
+          PYTHON_EXPECTED: ${{ needs.scope.outputs.python }}
+          FACTGATE_EXPECTED: ${{ needs.scope.outputs.factgate }}
+          PACKAGE_EXPECTED: ${{ needs.scope.outputs.package }}
+          MATRIX_EXPECTED: ${{ needs.scope.outputs.matrix }}
+        run: |
+          test "$SCOPE_RESULT" = success
+          test "$LIGHT_RESULT" = success
+          for output in FULL DOCS ASSETS PYTHON_EXPECTED FACTGATE_EXPECTED PACKAGE_EXPECTED MATRIX_EXPECTED; do
+            value="${!output}"
+            if [[ "$value" != "true" && "$value" != "false" ]]; then
+              echo "$output must be true or false, got '${value}'" >&2
+              exit 1
+            fi
+          done
+          if [[ "$FULL" == "true" ]]; then
+            for output in DOCS ASSETS PYTHON_EXPECTED FACTGATE_EXPECTED PACKAGE_EXPECTED MATRIX_EXPECTED; do
+              if [[ "${!output}" != "true" ]]; then
+                echo "$output must be true when FULL is true" >&2
+                exit 1
+              fi
+            done
+          fi
+          for gate in PYTHON FACTGATE PACKAGE MATRIX; do
+            expected="${!gate}_EXPECTED"
+            result="${!gate}_RESULT"
+            if [[ "${!expected}" == "true" && "${!result}" != "success" ]]; then
+              echo "$gate expected success but was ${!result}" >&2
+              exit 1
+            fi
+          done

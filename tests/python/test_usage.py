@@ -69,6 +69,28 @@ class UsageTests(unittest.TestCase):
                          {"inputTokens": 85, "outputTokens": 15, "cacheReadTokens": 50,
                           "cacheWriteTokens": 5, "totalTokens": 100})
 
+    def test_runtime_system_prompt_stays_stable_when_skill_context_exists(self) -> None:
+        profile = {
+            "description": "Stable bot description",
+            "skills": ["00bot-gate"],
+        }
+        matching_packet = llm_runner._runtime_skill_packet(
+            profile,
+            "FactGate acceptance evidence is incomplete",
+        )
+        matching = llm_runner.build_runtime_system_prompt(profile, skill_packet=matching_packet)
+        routine = llm_runner.build_runtime_system_prompt(
+            profile,
+            "Change the checkout button label color",
+        )
+        self.assertNotIn("00bot skill capsule v1", matching)
+        self.assertNotIn("Skill: 00bot-gate", matching)
+        self.assertEqual(matching, routine)
+        self.assertEqual(
+            routine,
+            "Stable bot description" + llm_runner.RUNTIME_HARNESS_SUFFIX,
+        )
+
 
 class ProviderTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -164,6 +186,37 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual((gemini["provider"], gemini["model"]), ("gemini", "resolved"))
         self.assertEqual(gemini["usage"], {"inputTokens": 100, "outputTokens": 20,
                          "cacheReadTokens": 40, "cacheWriteTokens": None, "totalTokens": 120})
+
+    def test_bot_turn_reports_selected_skill_route_without_exposing_full_catalog(self) -> None:
+        self.open_url.return_value = io.BytesIO(json.dumps({
+            "model": "resolved",
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5},
+        }).encode("utf-8"))
+        turn = llm_runner.execute_bot_turn(
+            {
+                "description": "Stable bot description",
+                "skills": ["00bot-gate"],
+            },
+            "FactGate acceptance evidence is incomplete",
+            provider="openai",
+            model="selected",
+        )
+        request = self.open_url.call_args.args[0]
+        body = json.loads(request.data)
+        system = body["messages"][0]["content"]
+        guidance = body["messages"][1]["content"]
+        self.assertNotIn("00bot skill capsule v1", system)
+        self.assertIn("<host_skill_guidance>", guidance)
+        self.assertIn("Skill: 00bot-gate", guidance)
+        self.assertNotIn("Skill: 00bot-audit", guidance)
+        self.assertEqual(turn["skillRouting"]["skillId"], "00bot-gate")
+        self.assertEqual(turn["skillRouting"]["routeId"], "acceptance")
+        self.assertLessEqual(turn["skillRouting"]["chars"], 2400)
+        self.assertTrue(turn["skillRouting"]["contentLoaded"])
+        self.assertGreater(turn["skillRouting"]["savedChars"], 0)
+        self.assertEqual(turn["skillRouting"]["estimatedTokenMethod"], "chars_div_4")
+        self.assertRegex(turn["skillRouting"]["prefixSha256"], r"^[a-f0-9]{64}$")
 
     def test_timeout_and_bad_responses_cannot_pass_quiet_probe(self) -> None:
         for payload in ({}, {"error": {"message": "private"}}, {"choices": []}, {"choices": [{"message": {}}]}):

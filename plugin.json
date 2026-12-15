@@ -2,7 +2,7 @@
   "name": "00bot-harness",
   "displayName": "00bot Harness (Meta-Bot, Audit & FactGate Suite)",
   "version": "1.0.0",
-  "description": "Self-contained 00bot meta-bot harness with 6 unified 00bot-* skills: bot design & 4-probe verification, 12-domain code/SQL/governance audit, copy compliance, runtime diagnosis, OpenSpec, and FactGate evidence gates.",
+  "description": "Self-contained 00bot meta-bot harness with 6 unified 00bot-* skills: bot design & 4-probe verification, 12-domain code/SQL/governance audit, copy compliance & prose-tone checks, runtime diagnosis, OpenSpec, and FactGate evidence gates.",
   "suggestedPrompts": [
     "Run /00bot-audit on this workspace to inspect security, SQL, performance, and governance gates",
     "Design a single-purpose specialist bot with explicit anti-jobs and run 4-probe verification",

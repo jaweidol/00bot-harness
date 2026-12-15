@@ -542,6 +542,70 @@ RENDERERS: Dict[str, Callable[[Dict[str, Any]], List[str]]] = {
 
 
 def _render_audit(data: Dict[str, Any]) -> List[str]:
+    if data.get("kind") == "00bot-copy/tone-report":
+        scope = data.get("scope", {})
+        counts = data.get("counts", {})
+        levels = counts.get("byLevel", {})
+        lines = [
+            f"{bold('Tone Report')}  files={scope.get('fileCount', 0)}  "
+            f"cjk={scope.get('cjkChars', 0)}  paragraphs={scope.get('proseParagraphs', 0)}  "
+            f"sentences={scope.get('proseSentences', 0)}",
+            f"  signals: total={counts.get('total', 0)}  focus={levels.get('focus', 0)}  "
+            f"review={levels.get('review', 0)}  info={levels.get('info', 0)}",
+        ]
+        if scope.get("shortText"):
+            lines.append("  short text: statistical rhythm and density findings are skipped")
+        findings = data.get("findings", [])
+        total = int(counts.get("total", len(findings)))
+        level_labels = {"focus": "FOCUS", "review": "REVIEW", "info": "INFO"}
+        if findings:
+            lines.append("")
+            for finding in findings[:12]:
+                location = f"{finding.get('file', '?')}:{finding.get('line', 1)}"
+                lines.append(
+                    f"  {level_labels.get(finding.get('level', ''), 'INFO'):<6} "
+                    f"{bold(finding.get('label', ''))}  {dim(location)}"
+                )
+                lines.append(f"         {truncate(finding.get('excerpt', ''), 100)}")
+                lines.append(f"         {dim('复核:')} {truncate(finding.get('suggestion', ''), 120)}")
+            if total > 12:
+                lines.append(f"  … 另有 {total - 12} 条，使用 --json 查看完整报告")
+        comparison = data.get("comparison")
+        if isinstance(comparison, dict):
+            total = comparison.get("total", {})
+            compared_scope = comparison.get("scope", {})
+            validity = comparison.get("validity", {})
+            structure = comparison.get("structure", {})
+            lines.extend([
+                "",
+                f"  before/after: {total.get('before', 0)} → {total.get('after', 0)} "
+                f"({total.get('delta', 0):+d})",
+            ])
+            if isinstance(validity, dict) and validity.get("level"):
+                lines.append(f"  comparability: {validity.get('level')}")
+            if compared_scope and compared_scope.get("fileSetKnown") is False:
+                lines.append("  warning: the two scans' file sets cannot be confirmed")
+            elif compared_scope and not compared_scope.get("sameFiles", True):
+                lines.append("  warning: the two scans covered different file sets")
+            changed_structure = [
+                row
+                for row in (structure.get("lineMix", []) if isinstance(structure, dict) else [])
+                if isinstance(row, dict) and row.get("delta", 0) != 0
+            ]
+            if changed_structure:
+                summary = ", ".join(
+                    f"{row.get('label', row.get('key', ''))} {row.get('delta', 0):+d}"
+                    for row in changed_structure[:4]
+                )
+                lines.append(f"  warning: structure changed ({summary})")
+            for metric in comparison.get("metrics", []):
+                delta = metric.get("delta")
+                if isinstance(delta, (int, float)) and abs(delta) > 0.0005:
+                    lines.append(
+                        f"    {metric.get('label', '')}: {metric.get('before')} → "
+                        f"{metric.get('after')} ({delta:+g})"
+                    )
+        return lines
     if "audit_subcommands" in data:
         rec = data.get("recommended", {})
         lines = [
@@ -582,6 +646,52 @@ def _render_audit(data: Dict[str, Any]) -> List[str]:
 
 
 RENDERERS["audit"] = _render_audit
+
+
+def _render_skills(data: Dict[str, Any]) -> List[str]:
+    if "skills" in data and "contentLoaded" in data:
+        lines = [
+            bold(f"Skills ({len(data.get('skills', []))})  {dim('lightweight catalog')}"),
+            "",
+        ]
+        for skill in data.get("skills", []):
+            routes = ", ".join(skill.get("subcommands", []))
+            lines.append(f"  {cyan(skill.get('id', '?')):<16} {truncate(routes, 84)}")
+        lines.extend([
+            "",
+            dim("Run: 00bot skills route --task \"...\""),
+            dim("Load: 00bot skills context --task \"...\" --max-chars 4200"),
+        ])
+        return lines
+    routing = data.get("routing", data)
+    selected = routing.get("selected") or {}
+    decision = routing.get("decision", data.get("decision", "none"))
+    lines = [bold(f"Skill route: {decision}")]
+    if selected:
+        lines.append(
+            f"  {cyan(selected.get('skillId', '?'))}/{selected.get('routeId', 'menu')}  "
+            f"{dim(selected.get('mode', ''))}"
+        )
+        if selected.get("references"):
+            lines.append(f"  references: {', '.join(selected['references'])}")
+    candidates = routing.get("candidates", [])
+    if candidates and decision != "selected":
+        lines.append(f"  candidates: {', '.join(item.get('skillId', '?') + '/' + (item.get('routeId') or 'menu') for item in candidates)}")
+    if data.get("text"):
+        lines.extend([
+            "",
+            bold("Bounded capsule"),
+            data["text"],
+            "",
+            dim(
+                f"chars={data.get('chars')} saved={data.get('savedChars', 0)} "
+                f"estimatedTokens={data.get('estimatedTokens')} ({data.get('estimatedTokenMethod')})"
+            ),
+        ])
+    return lines
+
+
+RENDERERS["skills"] = _render_skills
 
 
 def render(cmd: str, data: Dict[str, Any]) -> str:

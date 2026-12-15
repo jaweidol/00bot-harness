@@ -9,7 +9,7 @@
 `00bot-harness` is a self-contained AI engineering governance and meta-bot toolkit compatible with Antigravity, Claude Code, Codex, and Cursor. It combines four practical capabilities in one dependency-light package:
 
 1. **Read-Only Codebase & Governance Audits (`00bot-audit`)**: Inspect security boundaries, slow SQL & sharding routes, high-concurrency bottlenecks, monolith module splits, batch artifact pipelines, and `AGENTS.md` / `DESIGN.json` / `SKILL.md` standards without touching application source code.
-2. **Code-Grounded Copy & Compliance Review (`00bot-copy`)**: Fact-check, de-jargon, polish, or draft user-facing READMEs, UI microcopy, product guides, and `COPY_RULES.md` compliance rules against real code.
+2. **Code-Grounded Copy, Tone & Compliance Review (`00bot-copy`)**: Fact-check, de-jargon, run deterministic Chinese prose-tone checks with optional before/after signals, polish, or draft user-facing READMEs, UI microcopy, product guides, and `COPY_RULES.md` compliance rules against real code.
 3. **Evidence-Driven Delivery & Bug Repair (`FactGate` / `00bot gate`)**: Enforce non-overridable delivery stages (`planned -> specified -> implemented -> verified -> released`) and `shell=False` red-green-regression Repair Cases.
 4. **Single-Purpose Bot Design & Fleet Hygiene (`00bot` Control Plane)**: Draft focused bots from one sentence, verify them with 4 behavioral probes, audit cron token waste, and export to 8 agent platforms.
 
@@ -36,11 +36,23 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 | Skill | When to Use | Example Invocations |
 | :--- | :--- | :--- |
 | **[00bot-audit](skills/00bot-audit/SKILL.md)** | Repo health check, auth/tenant security, SQL/index audit, hot-path concurrency, module splitting, pipeline efficiency, or `AGENTS.md` / `DESIGN.json` governance | `/00bot-audit` (menu)<br>`/00bot-audit security db`<br>`/00bot-audit perf`<br>`/00bot-audit agents` |
-| **[00bot-copy](skills/00bot-copy/SKILL.md)** | Audit UI copy & READMEs for jargon/AI-isms/compliance, polish prose, draft user guides from code, or maintain `COPY_RULES.md` | `/00bot-copy review src/pages/`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
+| **[00bot-copy](skills/00bot-copy/SKILL.md)** | Audit UI copy & READMEs for jargon/AI-isms/compliance, run a read-only prose-tone check, polish prose, draft user guides from code, or maintain `COPY_RULES.md` | `/00bot-copy review src/pages/`<br>`/00bot-copy tone docs/guide.md`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | Trace failing API/gateway requests to the first failing boundary, extract timestamped video frames from bug recordings, or run Android/iOS real-device checks | `/00bot-diagnose request`<br>`/00bot-diagnose video`<br>`/00bot-diagnose device` |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | Register FactGate versions and run OpenSpec `explore -> propose -> apply -> archive` workflows | `/00bot-spec explore`<br>`/00bot-spec propose` |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | Validate acceptance manifests, run `red -> green -> regression` Repair Cases, close production releases, or capture sanitized knowledge notes | `/00bot-gate repair`<br>`/00bot-gate acceptance`<br>`/00bot-gate knowledge` |
 | **[00bot-bot](skills/00bot-bot/SKILL.md)** | Design 4-part single-purpose bots, run 4-probe checks, audit routine/transcript waste, or host Make-Bot-UI | `/00bot-bot design`<br>`/00bot-bot healthcheck` |
+
+### Context-aware Skill routing
+
+The runtime no longer injects every Skill into every request. It first inspects the task, selects at most one high-confidence `00bot-*` route, and loads only that entry plus its declared one-hop references inside a fixed character budget. Routine coding tasks with no strong match load zero Skill bodies. Implementation, edit and refactor requests require explicit Skill selection before automatic injection, so nouns such as "security", "review" or "repair" cannot load an entire workflow into an implementation task. Near-equal independent Skill intents return `clarify`, and platform-specific references such as Android or iOS are selected from task signals.
+
+```bash
+00bot skills catalog --json
+00bot skills route --task "audit SQL indexes and migration risk" --json
+00bot skills context --task "FactGate acceptance evidence is incomplete" --max-chars 2400
+```
+
+The routing map is [skills/skill-routes.json](skills/skill-routes.json). Catalog scans are cached and invalidated by file signatures so one request does not repeatedly parse all six Skill bodies. Factory runs use a 3,200-character capsule shared across planner, builders and reviewer so retries keep the same prefix. Live bot turns use up to 2,400 characters and place request-specific guidance in the user message while leaving the system prompt stable. Run records include the routing decision, loaded and omitted references, source/context sizes, saved characters and prefix SHA-256 alongside provider-reported input, cache-read, cache-write and output counters.
 
 ---
 
@@ -53,6 +65,9 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 00bot audit menu --workspace /path/to/project
 00bot audit governance --workspace /path/to/project
 00bot audit artifacts --workspace /path/to/project
+
+# Read-only Chinese prose-tone signals; --json emits machine-readable output
+00bot audit tone --workspace /path/to/project --target README.md
 
 # FactGate delivery & red-green-regression gates
 00bot gate -C /path/to/project init --codex
@@ -68,6 +83,8 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 00bot export 00bot
 00bot autopilot --workspace /path/to/project --goal "Fix failing unit tests and verify"
 ```
+
+`audit tone` never calls a model, edits the draft, or infers authorship. Save a `--json` report before editing, then pass it to `--compare-json` after revision. The report records per-file counts and a source-line structure mix, then labels each comparison `direct`, `qualified`, or `blocked` so added or removed files and prose moved into lists, tables, quotes, or code blocks are not mistaken for style improvement.
 
 ### Run the software factory in your browser
 
@@ -129,8 +146,9 @@ The first command checks committed code. The second runs up to three foreground 
 
 ## 4. MCP Tools (`runtime/mcp_server.py`)
 
-Exposes 10 stdio JSON-RPC 2.0 tools across Antigravity, Claude Code, Codex, and Cursor:
-- **Audit & Probes:** `00bot_audit_router`, `00bot_audit_governance`, `00bot_scan_artifacts`
+Exposes 13 stdio JSON-RPC 2.0 tools across Antigravity, Claude Code, Codex, and Cursor:
+- **Audit, Copy & Probes:** `00bot_audit_router`, `00bot_audit_governance`, `00bot_scan_artifacts`, `00bot_copy_tone`
+- **Skill Context:** `00bot_skill_route`, `00bot_skill_context`
 - **Delivery Gate:** `00bot_factgate_check`
 - **Fleet & Persona:** `00bot_design_bot`, `00bot_probe_bot`, `00bot_routine_healthcheck`, `00bot_transcript_healthcheck`, `00bot_export_bot`, `00bot_record_lesson`
 

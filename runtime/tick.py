@@ -35,9 +35,10 @@ def run_tick(
         validate_factory_options(runner, options.get("jobs", 2))
     else:
         for name in ("jobs", "planner_model", "reviewer_model", "core_model", "fast_model",
-                     "optimize_context", "reuse_lessons"):
+                     "optimize_context", "reuse_lessons", "route_skills", "planner_timeout", "reviewer_timeout",
+                     "direct_fix", "speculative_review", "parallel_checks"):
             if name in options:
-                prefix = "--no-" if name in ("optimize_context", "reuse_lessons") else "--"
+                prefix = "--no-" if name in ("optimize_context", "reuse_lessons", "route_skills", "direct_fix") else "--"
                 raise ValueError(f"{prefix}{name.replace('_', '-')} requires --factory")
     if runner == "verify-only" and repair_run:
         raise ValueError("--repair-run requires an editing runner to produce a candidate commit")

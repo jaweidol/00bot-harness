@@ -4,7 +4,7 @@ audit_bridge.py — Native Python Control-Plane Bridge for `00bot-audit` & `00bo
 inside `00bot-harness`.
 
 Exposes `00bot-audit` (12 audit & governance workflows + 2 deterministic stdlib probes)
-and `00bot-copy` (4 editorial & compliance workflows) directly to `00bot` CLI (`00bot audit ...`)
+and `00bot-copy` (5 editorial, tone, and compliance workflows) directly to `00bot` CLI (`00bot audit ...`)
 and MCP Server (`00bot_audit_router`, `00bot_audit_governance`, `00bot_scan_artifacts`) with
 zero third-party dependencies, zero shell interpolation, and strict read-only safety gates.
 """
@@ -131,6 +131,13 @@ COPY_SUBCOMMANDS: List[Dict[str, str]] = [
         "mode": "Mode R",
         "domain": "Draft user-facing README, product guide, or UI microcopy grounded in verified source code",
         "reference": "skills/00bot-copy/references/copy-draft.md",
+    },
+    {
+        "subcommand": "tone",
+        "command": "/00bot-copy tone",
+        "mode": "Mode R",
+        "domain": "Deterministic Chinese prose-tone signals, Markdown-aware scope, and optional before/after comparison",
+        "reference": "skills/00bot-copy/references/tone-check.md",
     },
     {
         "subcommand": "rules",
@@ -272,6 +279,40 @@ def run_governance_audit(workspace: Path) -> Dict[str, Any]:
         AUDIT_SKILL_DIR / "scripts" / "verify_governance.py",
     )
     return mod.run_validation(root)
+
+
+def run_tone_report(
+    workspace: Path,
+    target: str = ".",
+    compare_json: str = "",
+) -> Dict[str, Any]:
+    """Run the read-only `00bot-copy` prose-tone report inside one workspace."""
+    root = workspace.resolve()
+    if not root.is_dir():
+        raise FileNotFoundError(f"Workspace directory does not exist: {root}")
+
+    target_raw = (target or ".").strip() or "."
+    target_path = Path(target_raw).expanduser()
+    if target_path.is_absolute():
+        raise ValueError("--target must be a workspace-relative path")
+    resolved_target = (root / target_path).resolve()
+    try:
+        resolved_target.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("--target must stay inside the workspace") from exc
+
+    mod = _load_script_module(
+        "00bot_copy_tone_report",
+        COPY_SKILL_DIR / "scripts" / "tone_report.py",
+    )
+    report = mod.analyze_target(resolved_target, display_root=root)
+    if compare_json:
+        baseline_path = Path(compare_json).expanduser()
+        if not baseline_path.is_absolute():
+            baseline_path = root / baseline_path
+        baseline = mod.load_report(baseline_path.resolve())
+        report["comparison"] = mod.compare_reports(baseline, report)
+    return report
 
 
 def run_artifact_probe(

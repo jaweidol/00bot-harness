@@ -18,6 +18,7 @@ import factory
 import factory_memory
 import factory_review
 import factory_routing
+import skill_router
 from test_autopilot import AutopilotTestBase
 from test_factory import APPROVED, REJECTED, plan, turn
 
@@ -132,6 +133,45 @@ class FactoryRoutingTests(AutopilotTestBase):
         self.assertNotIn("支付", planner)
         self.assertNotIn(result["candidateCommit"], planner)
 
+    def test_selected_skill_is_loaded_once_and_recorded_on_every_model_call(self):
+        packet = {
+            "decision": "selected",
+            "routing": {
+                "decision": "selected",
+                "selected": {
+                    "skillId": "00bot-gate",
+                    "routeId": "repair",
+                    "matchedTerms": ["针对回归"],
+                },
+            },
+            "text": "00bot skill capsule v1\nSkill: 00bot-gate\nRoute: repair\nCapsule marker",
+            "chars": 82,
+            "sourceChars": 9000,
+            "savedChars": 8918,
+            "budgetChars": 3200,
+            "truncated": True,
+            "contentLoaded": True,
+            "references": [{"path": "skills/00bot-gate/references/repair-and-knowledge.md"}],
+            "omittedReferences": [],
+            "cache": {
+                "prefixSha256": "c" * 64,
+                "sourceSha256": "d" * 64,
+            },
+        }
+        with patch.object(skill_router, "route_and_load", return_value=packet) as load:
+            result = self.run_goal([turn(plan("fixed")), turn(APPROVED)], self.build)
+        self.assertEqual(result["outcome"], "converged", result)
+        load.assert_called_once_with("Create a marker", max_chars=3200)
+        skills = result["routing"]["skills"]
+        self.assertEqual((skills["skillId"], skills["routeId"]), ("00bot-gate", "repair"))
+        self.assertEqual(skills["savedChars"], 8918)
+        self.assertEqual(skills["omittedReferences"], [])
+        calls = self.record(result)["calls"]
+        self.assertTrue(all(call["skillRoute"] == "00bot-gate/repair" for call in calls))
+        self.assertTrue(all(call["skillContextChars"] == 82 for call in calls))
+        for entry in self.observer.call_args_list + self.builder.call_args_list:
+            self.assertEqual(entry.kwargs["brief"].count("Capsule marker"), 1)
+
     def test_rejection_escalates_rework_and_planners_receive_one_copy_of_each_reference(self):
         findings = REJECTED["findings"] * 20
         replies = [
@@ -161,7 +201,8 @@ class FactoryRoutingTests(AutopilotTestBase):
     def test_parent_rework_and_disabled_options(self):
         with patch.object(factory_memory, "recall") as recall, patch.object(factory_memory, "learn") as learn:
             result = self.run_goal([turn(plan("fixed")), turn(APPROVED)], self.build,
-                                   parent_run_id=state.new_run_id(), optimize_context=False, reuse_lessons=False)
+                                   parent_run_id=state.new_run_id(), optimize_context=False, reuse_lessons=False,
+                                   route_skills=False)
         self.assertEqual(result["outcome"], "converged", result)
         self.assertEqual(self.builder.call_args.kwargs["model"], "large")
         recall.assert_not_called()
@@ -169,6 +210,8 @@ class FactoryRoutingTests(AutopilotTestBase):
         for entry in self.record(result)["calls"]:
             self.assertEqual(entry["contextMode"], "off")
             self.assertEqual(entry["promptChars"], entry["promptCharsBefore"])
+            self.assertNotIn("skillRoute", entry)
+        self.assertEqual(result["routing"]["skills"]["decision"], "disabled")
 
     def test_queue_retry_escalates_and_unchanged_checkout_never_teaches(self):
         with patch.object(factory_memory, "learn") as learn:

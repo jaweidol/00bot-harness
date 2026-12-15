@@ -9,7 +9,7 @@
 `00bot-harness` 是一套**跨平台 AI 研发治理与元机器人（Meta-Bot）工具箱**，兼容 Antigravity、Claude Code、Codex、Cursor 等主流 Agent 环境。它只解决四件日常最耗精力的事：
 
 1. **只读找真问题（`00bot-audit`）**：在不动一行源码的前提下，对业务项目做安全越权、慢 SQL/分片、高并发死锁、巨石文件拆分、测试缺口与 `AGENTS.md` 规范审计。
-2. **对外文案去黑话与合规把关（`00bot-copy`）**：对照真实代码审校、润色或起草给客户/用户看的页面提示语、产品手册与合规免责说明。
+2. **对外文案去黑话、文风体检与合规把关（`00bot-copy`）**：做本地确定性的中文文风体检与前后指标对比，对照真实代码审校、润色或起草给客户/用户看的页面提示语、产品手册与合规免责说明。
 3. **证据驱动修 Bug 与发版门禁（`FactGate` / `00bot gate`）**：用“红-绿-回归”真实运行记录证明 Bug 真修好了，防止把“改了代码”或“单测过了”误报成“已验收/已上线”。
 4. **单职责机器人设计与省流巡检（`00bot` 控制面）**：一句话生成带明确边界的单职责 Bot，通过 4 探针防越界/防废话，并自动巡检定时任务 Token 浪费，一键导出到 8 大平台。
 
@@ -38,11 +38,23 @@ bash install.sh
 | 技能入口 | 什么时候用 | 常用口令示例 |
 | :--- | :--- | :--- |
 | **[00bot-audit](skills/00bot-audit/SKILL.md)** | 接手项目体检、查越权漏洞、查慢 SQL/索引、排查高并发瓶颈、拆巨型文件、生成项目 `AGENTS.md` 或 `DESIGN.json` | `/00bot-audit`（先看当前项目推荐菜单）<br>`/00bot-audit security db`（联合查安全与数据库）<br>`/00bot-audit perf`（查热路径高并发瓶颈）<br>`/00bot-audit agents`（按真实代码生成 AGENTS.md） |
-| **[00bot-copy](skills/00bot-copy/SKILL.md)** | 审小程序/网页提示语、去掉研发腔与 AI 翻译腔、核对文案与代码是否一致、起草用户手册、维护 `COPY_RULES.md` | `/00bot-copy review src/pages/`（审页面文案与合规）<br>`/00bot-copy polish README.md`（润色重写）<br>`/00bot-copy draft`（读代码写面向客户的产品说明） |
+| **[00bot-copy](skills/00bot-copy/SKILL.md)** | 审小程序/网页提示语、去掉研发腔与 AI 翻译腔、做只读文风体检与前后对比、核对文案与代码是否一致、起草用户手册、维护 `COPY_RULES.md` | `/00bot-copy review src/pages/`（审页面文案与合规）<br>`/00bot-copy tone docs/guide.md`（中文正文文风体检）<br>`/00bot-copy polish README.md`（润色重写）<br>`/00bot-copy draft`（读代码写面向客户的产品说明） |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | 线上/联调接口报错追查首个失败节点、从 Bug 录屏抽帧排时间线、跑 Android / iOS 真机分层验证 | `/00bot-diagnose request`（查网关/多服务链路报错）<br>`/00bot-diagnose video`（FFmpeg 抽帧分析录屏）<br>`/00bot-diagnose device`（Android / iOS 真机验证） |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | 新功能动工前先探路、写 OpenSpec 变更提案与任务清单、在 FactGate 登记新版本号 | `/00bot-spec explore`（只读评估改动方案）<br>`/00bot-spec propose`（生成 proposal.md 与 tasks.md） |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | 用红-绿-回归机制修可复现 Bug、核验版本验收证据链、发版收口、沉淀修复经验笔记 | `/00bot-gate repair`（建立并验证 Repair Case）<br>`/00bot-gate acceptance`（核对需求->用例->证据覆盖率）<br>`/00bot-gate knowledge`（脱敏归档踩坑经验） |
 | **[00bot-bot](skills/00bot-bot/SKILL.md)** | 创建单职责专业 Bot、跑 4 探针行为测试、扫描定时任务 Token 浪费、启动本地安全 Webhook 面板 | `/00bot-bot design`（按四段式准则创建单职责 Bot）<br>`/00bot-bot healthcheck`（巡检定时唤醒浪费与对话摩擦） |
+
+### 自动路由与按需加载（不再整包塞入上下文）
+
+运行时会先判断任务意图，只选择一个高置信度的 `00bot-*` 主流程，再在固定字符预算内加载该 Skill 入口及声明过的单跳参考。普通功能开发如果没有命中强意图，就加载 0 份 Skill 正文，不会为了“可能有用”塞满六个技能。实现、修改和重构类请求只有在用户显式指定 Skill 时才自动注入，避免因为出现 “security / review / repair” 等名词误加载整套规程。多个 Skill 意图接近时返回澄清，Android 与 iOS 等平台参考按任务信号选择。
+
+```bash
+00bot skills catalog --json
+00bot skills route --task "审计 SQL 索引与迁移风险" --json
+00bot skills context --task "FactGate 验收证据不完整" --max-chars 2400
+```
+
+机器可读路由表位于 [skills/skill-routes.json](skills/skill-routes.json)。同一进程内目录扫描会复用带文件签名校验的缓存，避免一次请求重复解析六份 Skill 正文。Factory 的规划、并行构建与独立审查共用一份最多 3,200 字符的胶囊，重试时复用同一前缀。Bot 实时对话最多加载 2,400 字符，Skill 胶囊放在当前用户消息中，系统提示本身保持稳定。运行记录会同时保存路由决策、已加载和省略的参考、原文/注入字符数、节省量、前缀 SHA-256，以及供应商实际返回的输入、缓存读写与输出 Token。
 
 ---
 
@@ -61,7 +73,12 @@ bash install.sh
 
 # 安全扫描目录体积分布、p50/p90/p99 分位数、碎小文件与脚本归档堆积（零文件内容读取）
 00bot audit artifacts --workspace /path/to/your-project
+
+# 只读中文正文文风体检；排除标题、列表、表格、引用、代码等结构，输出可解释信号
+00bot audit tone --workspace /path/to/your-project --target README.md
 ```
+
+`audit tone` 不调用模型、不修改稿件，也不判断作者身份。它默认从标准输出返回报告；先用 `--json` 保存改前报告，再在改稿后用 `--compare-json` 比较。报告保留文件级计数与正文/结构源行账本，并把对比标为 `direct`、`qualified` 或 `blocked`，避免把增删文件、或把正文搬进列表/表格/引用/代码块误判成文风改善。
 
 ### 2. FactGate 交付证据与红绿回归门禁（`00bot gate`）
 
@@ -178,9 +195,10 @@ bash install.sh
 
 ## 五、MCP 原生工具列表（供各 IDE 自动调用）
 
-通过 [mcp_config.json](mcp_config.json) 挂载 `runtime/mcp_server.py` 后，宿主环境可直接调用以下 10 个工具：
+通过 [mcp_config.json](mcp_config.json) 挂载 `runtime/mcp_server.py` 后，宿主环境可直接调用以下 13 个工具：
 
-- **审计与探针**：`00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`
+- **审计、文案与探针**：`00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`、`00bot_copy_tone`
+- **技能路由**：`00bot_skill_route`、`00bot_skill_context`
 - **交付门禁**：`00bot_factgate_check`
 - **机器人治理**：`00bot_design_bot`、`00bot_probe_bot`、`00bot_routine_healthcheck`、`00bot_transcript_healthcheck`、`00bot_export_bot`、`00bot_record_lesson`
 
@@ -199,7 +217,7 @@ bash install.sh
 ├── src/ + schemas/               # TypeScript 证据面源码与 JSON Schema (FactGate 核心)
 ├── skills/                       # 【给 AI 按需加载的 6 大技能包】（内含 30+ 份细分 references/*.md，人无需逐篇翻阅）
 │   ├── 00bot-audit/              #   ├─ 12 份代码/SQL/高并发/文档审计子规程 + 2 个探针脚本
-│   ├── 00bot-copy/               #   ├─ 5 份文案审校/润色/起草/合规预设子规程
+│   ├── 00bot-copy/               #   ├─ 6 份文案审校/文风体检/润色/起草/合规预设子规程
 │   ├── 00bot-bot/                #   ├─ 4 份机器人设计/巡检/UI/poteto 纪律子规程
 │   ├── 00bot-diagnose/           #   ├─ 5 份请求链路/录屏抽帧/Android & iOS 真机规程
 │   ├── 00bot-gate/               #   ├─ 7 份验收/红绿回归/发布/测试夹具规程与报告模板

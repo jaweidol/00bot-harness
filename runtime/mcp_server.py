@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional
 import audit_bridge
 import factgate_bridge
 import harness
+import skill_router
 
 MCP_TOOLS: List[Dict[str, Any]] = [
     {
@@ -121,7 +122,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "00bot_audit_router",
-        "description": "Inspect a target workspace's top-level traits and return the integrated 00bot-audit (12 subcommands) and 00bot-copy (4 subcommands) routing menu, Mode R / Mode W-Doc permission gates, and FactGate handoff map.",
+        "description": "Inspect a target workspace's top-level traits and return the integrated 00bot-audit (12 subcommands) and 00bot-copy (5 subcommands) routing menu, Mode R / Mode W-Doc permission gates, and FactGate handoff map.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -157,6 +158,64 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "timeout_seconds": {"type": "number", "description": "Cooperative wall-clock limit in seconds (default 15.0)"},
             },
             "required": ["workspace"],
+        },
+    },
+    {
+        "name": "00bot_copy_tone",
+        "description": "Run a read-only, deterministic Chinese prose-tone check on Markdown or text files under a workspace. Returns explainable writing signals, per-file counts, source-line structure mix, and optional comparison validity for file-set or structure changes. It does not modify files, call a model, or infer authorship.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Target project workspace directory"},
+                "target": {
+                    "type": "string",
+                    "description": "Workspace-relative Markdown/text file or directory (default: workspace root)",
+                },
+                "compare_json": {
+                    "type": "string",
+                    "description": "Optional earlier tone-report JSON, workspace-relative or absolute",
+                },
+            },
+            "required": ["workspace"],
+        },
+    },
+    {
+        "name": "00bot_skill_route",
+        "description": (
+            "Route a task to at most one 00bot Skill without loading Skill bodies. "
+            "Call this before any 00bot Skill when the task intent is not already explicit."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task": {"type": "string", "description": "Task or request to classify"},
+                "skill": {
+                    "type": "string",
+                    "description": "Optional explicit 00bot-* Skill override",
+                },
+            },
+            "required": ["task"],
+        },
+    },
+    {
+        "name": "00bot_skill_context",
+        "description": (
+            "Automatically route a task and load only the selected Skill entry plus declared one-hop "
+            "references inside a fixed character budget. Defaults to no content when confidence is low."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task": {"type": "string", "description": "Task or request to classify"},
+                "skill": {"type": "string", "description": "Optional explicit 00bot-* Skill override"},
+                "max_chars": {
+                    "type": "integer",
+                    "minimum": 800,
+                    "maximum": 16000,
+                    "description": "Bounded capsule size (default 4200 characters)",
+                },
+            },
+            "required": ["task"],
         },
     },
 ]
@@ -209,6 +268,24 @@ def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             max_files=int(arguments.get("max_files", 200_000)),
             max_depth=int(arguments.get("max_depth", 12)),
             timeout_seconds=float(arguments.get("timeout_seconds", 15.0)),
+        )
+    if norm == "00bot_copy_tone":
+        ws = Path(arguments["workspace"]).resolve()
+        return audit_bridge.run_tone_report(
+            workspace=ws,
+            target=arguments.get("target") or ".",
+            compare_json=arguments.get("compare_json") or "",
+        )
+    if norm == "00bot_skill_route":
+        return skill_router.route(
+            arguments["task"],
+            explicit_skill=arguments.get("skill", ""),
+        )
+    if norm == "00bot_skill_context":
+        return skill_router.route_and_load(
+            arguments["task"],
+            explicit_skill=arguments.get("skill", ""),
+            max_chars=arguments.get("max_chars"),
         )
     raise ValueError(f"Unknown tool: {name}")
 
