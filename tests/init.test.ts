@@ -29,6 +29,9 @@ describe("init", () => {
       "00bot-spec",
     ]);
     expect(created).toContain(".agents/skills/00bot-audit/scripts/verify_governance.py");
+    expect(created).toContain(".agents/skills/00bot-audit/references/bug-hunt.md");
+    expect(created).toContain(".agents/skills/00bot-audit/scripts/bug_scan.py");
+    expect(created).toContain(".agents/skills/00bot-audit/scripts/bug_scan.mjs");
     expect(created).toContain(".agents/skills/00bot-gate/assets/report-template.md");
     expect(created).toContain(".agents/skills/00bot-gate/references/scenario-matrix.md");
     expect(created).toContain(".agents/skills/00bot-gate/references/local-verification.md");

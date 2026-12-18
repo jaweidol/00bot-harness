@@ -3,6 +3,7 @@
 FactGate depends on open-source packages distributed under permissive licenses. The package
 manager lockfile is the authoritative dependency inventory.
 
+- @babel/parser — MIT
 - Ajv — MIT
 - ajv-formats — MIT
 - fast-deep-equal — MIT

@@ -9,6 +9,23 @@
       "entry": "skills/00bot-audit/SKILL.md",
       "intent": [
         "audit",
+        "find bugs",
+        "find a bug",
+        "bug hunt",
+        "bug scan",
+        "look for bugs",
+        "找 bug",
+        "找bug",
+        "找一下 bug",
+        "找一下bug",
+        "的 bug",
+        "的bug",
+        "有哪些 bug",
+        "有哪些bug",
+        "查 bug",
+        "查bug",
+        "排查缺陷",
+        "找缺陷",
         "code review",
         "repository health",
         "inspect repository",
@@ -31,6 +48,14 @@
           "references": ["skills/00bot-audit/references/health-check.md"],
           "mode": "read-only",
           "priority": 80
+        },
+        {
+          "id": "bugs",
+          "aliases": ["bugs", "bug", "找bug", "查bug", "找缺陷", "排查缺陷"],
+          "triggers": ["find bugs", "find a bug", "bug hunt", "bug scan", "look for bugs", "找 bug", "查 bug", "有哪些 bug", "有哪些bug"],
+          "references": ["skills/00bot-audit/references/bug-hunt.md"],
+          "mode": "read-only",
+          "priority": 95
         },
         {
           "id": "security",

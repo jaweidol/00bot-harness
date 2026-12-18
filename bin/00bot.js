@@ -29,6 +29,7 @@ Quick start:
                                                  draft a bot from one sentence
   00bot probe <bot>                              verify a bot (names and prefixes work)
   00bot factory --workspace . --goal "..."       plan, build in parallel, verify and review
+  00bot audit bugs --workspace .                 find new bug candidates without running project code
   00bot skills route --task "audit security"     choose one bounded Skill without loading all bodies
   00bot skills context --task "audit security"   load the selected Skill capsule within a char budget
   00bot evolve --workspace . --scan-only         check for reproducible failures
@@ -59,7 +60,8 @@ if (isGateCommand && !existsSync(executable)) {
 }
 
 const command = isGateCommand ? process.execPath : "python3";
-const result = spawnSync(command, [executable, ...commandArgs], { stdio: "inherit" });
+const interpreterFlags = args.find(arg => !arg.startsWith("-")) === "audit" ? ["-B"] : [];
+const result = spawnSync(command, [...interpreterFlags, executable, ...commandArgs], { stdio: "inherit" });
 
 if (result.error) {
   console.error(result.error.message);

@@ -85,6 +85,11 @@ class SkillRouteTests(unittest.TestCase):
 
     def test_chinese_and_english_tasks_route_to_one_primary_skill(self) -> None:
         cases = {
+            "主动找一下当前项目的 bug": ("00bot-audit", "bugs"),
+            "主动找 Bug": ("00bot-audit", "bugs"),
+            "找项目中有哪些 bug": ("00bot-audit", "bugs"),
+            "find bugs in this project": ("00bot-audit", "bugs"),
+            "/00bot-audit bugs": ("00bot-audit", "bugs"),
             "audit SQL indexes and migration risk": ("00bot-audit", "db"),
             "检查接口报错并定位首个失败边界": ("00bot-diagnose", "request"),
             "FactGate 验收证据覆盖不完整": ("00bot-gate", "acceptance"),
@@ -108,6 +113,8 @@ class SkillRouteTests(unittest.TestCase):
             "implement security review dashboard",
             "build repair case export endpoint",
             "refactor repository health checks",
+            "实现主动找 bug 的能力",
+            "fix a bug in the audit handler",
         ):
             with self.subTest(task=task):
                 decision = skill_router.route(task)

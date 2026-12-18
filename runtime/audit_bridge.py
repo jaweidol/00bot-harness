@@ -3,10 +3,8 @@
 audit_bridge.py — Native Python Control-Plane Bridge for `00bot-audit` & `00bot-copy`
 inside `00bot-harness`.
 
-Exposes `00bot-audit` (12 audit & governance workflows + 2 deterministic stdlib probes)
-and `00bot-copy` (5 editorial, tone, and compliance workflows) directly to `00bot` CLI (`00bot audit ...`)
-and MCP Server (`00bot_audit_router`, `00bot_audit_governance`, `00bot_scan_artifacts`) with
-zero third-party dependencies, zero shell interpolation, and strict read-only safety gates.
+Exposes audit and editorial workflows to the CLI and MCP without shell interpolation.
+The JavaScript/TypeScript bug probe uses the package's Node parser.
 """
 
 from __future__ import annotations
@@ -30,6 +28,13 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "mode": "Mode R",
         "domain": "Global workspace health check, unknown risk triage, and backlog prioritization",
         "reference": "skills/00bot-audit/references/health-check.md",
+    },
+    {
+        "subcommand": "bugs",
+        "command": "/00bot-audit bugs",
+        "mode": "Mode R",
+        "domain": "Find new bug candidates and suggest focused verification without running project code",
+        "reference": "skills/00bot-audit/references/bug-hunt.md",
     },
     {
         "subcommand": "security",
@@ -279,6 +284,15 @@ def run_governance_audit(workspace: Path) -> Dict[str, Any]:
         AUDIT_SKILL_DIR / "scripts" / "verify_governance.py",
     )
     return mod.run_validation(root)
+
+
+def run_bug_scan(
+    workspace: Path, target: str = ".", diff_base: Optional[str] = None,
+    max_files: int = 200_000, max_depth: int = 12, timeout_seconds: float = 15.0, top_n: int = 15,
+) -> Dict[str, Any]:
+    mod = _load_script_module("zerobot_audit_bugs", AUDIT_SKILL_DIR / "scripts" / "bug_scan.py")
+    return mod.scan(workspace, target=target, diff_base=diff_base, max_files=max_files,
+                    max_depth=max_depth, timeout_seconds=timeout_seconds, top_n=top_n)
 
 
 def run_tone_report(

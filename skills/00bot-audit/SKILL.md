@@ -2,13 +2,13 @@
 name: 00bot-audit
 description: >-
   Full-spectrum repository audit, refactoring blueprint, and Agent/Design documentation
-  governance suite covering health checks, security boundaries, code quality & complexity,
+  governance suite covering proactive bug discovery, health checks, security boundaries, code quality & complexity,
   module structure, frontend UI/UX & design tokens, database SQL & data lifecycle, application
   performance, artifact-producing batch/offline pipelines, test suites & pre-commit gates, and
   AGENTS.md/Skills governance. Use when the user asks to audit, review, inspect, diagnose, check
-  repo health, output module/pipeline/test refactoring blueprints, or standardize
+  repo health, find bugs before a report exists, output module/pipeline/test refactoring blueprints, or standardize
   PRODUCT.md/DESIGN.md/DESIGN.json/AGENTS.md/SKILL.md; do not use for routine feature
-  development (当用户要求进行项目体检、编码/安全/前端/SQL/数据生命周期/性能/批处理与数据产物管线/测试/目录结构只读审计，或重构
+  development (当用户要求主动找 Bug、进行项目体检、编码/安全/前端/SQL/数据生命周期/性能/批处理与数据产物管线/测试/目录结构只读审计，或重构
   AGENTS.md、Skills、设计规范与项目文档时使用；日常普通业务功能开发不触发).
 license: MIT
 metadata:
@@ -22,7 +22,7 @@ metadata:
 ## 1. 意图路由与按需加载（Progressive Disclosure）
 
 ### 无参数或帮助发现（Menu Mode）
-当用户仅输入 `/00bot-audit`、`$00bot-audit`、`/00bot-audit help` / `list` 或询问“有哪些功能/专项”时，**不自动执行任何审计或修改**。先快速扫描目标仓库顶层目录特征（如是否含前端代码、数据库迁移、批处理脚本/数据产物目录、`tests/`、`AGENTS.md` 或 `SKILL.md`），然后输出按 `Mode R`（只读 9 项）与 `Mode W-Doc`（改文档 3 项）分组的能力菜单（含编号、短子命令、权限门禁与核心职责），并标出最适合当前仓库的 2～3 项推荐，提示用户回复编号、短子命令或自然语言即可启动。
+当用户仅输入 `/00bot-audit`、`$00bot-audit`、`/00bot-audit help` / `list` 或询问“有哪些功能/专项”时，**不自动执行任何审计或修改**。先快速扫描目标仓库顶层目录特征（如是否含前端代码、数据库迁移、批处理脚本/数据产物目录、`tests/`、`AGENTS.md` 或 `SKILL.md`），然后输出按 `Mode R`（只读 10 项）与 `Mode W-Doc`（改文档 3 项）分组的能力菜单（含编号、短子命令、权限门禁与核心职责），并标出最适合当前仓库的 2～3 项推荐，提示用户回复编号、短子命令或自然语言即可启动。
 
 ### 短子命令与自然语言路由表
 根据用户子命令或自然语言诉求匹配下表，**仅读取当次任务命中的参考文件**（单一诉求通常命中 1～2 份，显式多专项组合时加载全部命中专项），不预加载无关专项，并严格保留各自所属的权限门禁：
@@ -30,6 +30,7 @@ metadata:
 | 子命令 | 用户意图 / 审计领域 | 权限门禁 | 按需读取的专项规程（相对 `<skill-dir>`） |
 | :--- | :--- | :--- | :--- |
 | `health` | 全局项目体检、未知风险初筛、排期摸底 | `Mode R`（严格只读） | [references/health-check.md](references/health-check.md) |
+| `bugs` | 主动找 Bug：无需已知故障或 Repair Case，从源码和行为约定提出反例，区分候选和复现 | `Mode R`（严格只读） | [references/bug-hunt.md](references/bug-hunt.md) |
 | `security` | 安全漏洞、鉴权/多租户越权、密钥脱敏、注入/SSRF、供应链与 AI 工具边界 | `Mode R`（严格只读） | [references/security-boundary.md](references/security-boundary.md) |
 | `code` | 编码正确性、并发/异常/精度边界、非必要复杂度与过度设计减法 | `Mode R`（严格只读） | [references/code-quality.md](references/code-quality.md) |
 | `structure` | 代码目录归属、巨石文件拆分、微文件合并、单向 DAG 依赖重组蓝图 | `Mode R`（严格只读） | [references/module-structure.md](references/module-structure.md) |
@@ -54,7 +55,7 @@ metadata:
 <permission_gate>
 默认安全落点为 **Mode R**。仅当用户当次请求明确要求创建、重构或升级治理/设计规范文档且命中上表最后三项时，才进入 **Mode W-Doc**。
 
-### Mode R：严格只读模式（9 份审计与蓝图专项）
+### Mode R：严格只读模式（10 份审计与蓝图专项）
 - **零仓库修改**：严禁创建、编辑、移动或删除任何源码、配置、迁移脚本、测试、钩子或文档（保持工作区干净以便后续分批落地与基准对比）。
 - **零外部副作用与凭据上下文隔离**：严禁对任何数据库执行 DDL/DML 写操作或向真实外部 API 发送写请求；严禁打开、读取或回显本地真实凭据文件与运行态秘密（如 `.env`、`.env.*`、`*.pem`、`*.key`、`credentials*`、会话令牌与用户隐私明文），硬编码凭据核查仅通过 `.env.example`/配置模板、受控源码的脱敏逻辑审查或委托本地只读脱敏扫描器（如 `gitleaks` / `trufflehog`）完成，禁止将真实凭据字面量载入模型上下文（防止污染外部状态或经由上下文造成凭据泄露）。
 - **合成基准边界**：如需验证算法复杂度或局部逻辑，仅在沙箱内存中运行纯合成数据的无状态只读命令。
@@ -156,6 +157,6 @@ metadata:
 ## 5. `00bot-harness` 与 FactGate 协同桥接（Harness Integration）
 
 在 `00bot-harness` 运行时中，本套件与控制面（CLI / MCP）及证据面（FactGate）原生联动：
-- **原生确定性探针直调**：除直接执行 `scripts/` 下脚本外，可通过 CLI（`00bot audit menu`、`00bot audit governance`、`00bot audit artifacts`）或 MCP 工具（`00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`）零依赖获取仓库特征路由、文档治理校验结果与 `O_NOFOLLOW` 产物分布基线。
+- **原生确定性探针直调**：使用 `00bot audit bugs` 或 `00bot_audit_bugs` 查找静态缺陷候选。`00bot audit menu`、`00bot audit governance`、`00bot audit artifacts` 对应 `00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`，分别获取仓库特征路由、文档治理结果与产物分布基线。
 - **审计发现转入证据闭环（Mode R 之后）**：用户拍板批准处置卡后，可复现缺陷交由 `00bot-gate`（`repair` 模式）建立红-绿-回归 Repair Case（`shell: false` 安全参数数组），跨模块重构蓝图交由 `00bot-spec`（`propose` 模式）立项，验收与修复经验经 `00bot-gate`（`knowledge` 模式）脱敏沉淀并写入 `00bot lessons`（`TRY -> KEEP` 账本）。
 - **审批门禁对齐**：涉及外部写副作用或多方案架构取舍时，配合 `00bot` 结构化审批卡（`request_human_approval` / `ask_question`）收敛决策，不在正文发散追问。

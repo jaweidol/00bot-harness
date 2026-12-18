@@ -663,7 +663,8 @@ class SecurityAndEvidenceTestSuite(IsolatedFleetTestCase):
 
         menu = audit_bridge.build_audit_menu(runtime_paths.PACKAGE_ROOT)
         self.assertTrue(menu["ok"])
-        self.assertEqual(len(menu["audit_subcommands"]), 12)
+        self.assertEqual(len(menu["audit_subcommands"]), 13)
+        self.assertIn("bugs", [item["subcommand"] for item in menu["audit_subcommands"]])
         self.assertEqual(len(menu["copy_subcommands"]), 5)
         self.assertIn("skill-repo", menu["recommended"]["00bot_audit"])
 

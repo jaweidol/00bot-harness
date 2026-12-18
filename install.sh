@@ -17,7 +17,7 @@ SKILL_COUNT="$(find "${HARNESS_DIR}/skills" -mindepth 1 -maxdepth 1 -type d | wc
 echo "=== [1/3] Building and installing the 00bot command suite into ${LOCAL_BIN} ==="
 mkdir -p "${LOCAL_BIN}"
 
-if [ ! -f "${HARNESS_DIR}/dist/cli.js" ]; then
+if [ ! -f "${HARNESS_DIR}/dist/cli.js" ] || [ ! -f "${HARNESS_DIR}/node_modules/@babel/parser/package.json" ]; then
   if command -v pnpm >/dev/null 2>&1; then
     (cd "${HARNESS_DIR}" && pnpm install --frozen-lockfile && pnpm build)
   elif command -v corepack >/dev/null 2>&1; then

@@ -35,7 +35,7 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 
 | Skill | When to Use | Example Invocations |
 | :--- | :--- | :--- |
-| **[00bot-audit](skills/00bot-audit/SKILL.md)** | Repo health check, auth/tenant security, SQL/index audit, hot-path concurrency, module splitting, pipeline efficiency, or `AGENTS.md` / `DESIGN.json` governance | `/00bot-audit` (menu)<br>`/00bot-audit security db`<br>`/00bot-audit perf`<br>`/00bot-audit agents` |
+| **[00bot-audit](skills/00bot-audit/SKILL.md)** | Find new bugs, check repo health, review auth/tenant security, SQL/indexes, concurrency, module structure, pipelines, or documentation governance | `/00bot-audit` (menu)<br>`/00bot-audit bugs`<br>`/00bot-audit security db`<br>`/00bot-audit perf`<br>`/00bot-audit agents` |
 | **[00bot-copy](skills/00bot-copy/SKILL.md)** | Audit UI copy & READMEs for jargon/AI-isms/compliance, run a read-only prose-tone check, polish prose, draft user guides from code, or maintain `COPY_RULES.md` | `/00bot-copy review src/pages/`<br>`/00bot-copy tone docs/guide.md`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | Trace failing API/gateway requests to the first failing boundary, extract timestamped video frames from bug recordings, or run Android/iOS real-device checks | `/00bot-diagnose request`<br>`/00bot-diagnose video`<br>`/00bot-diagnose device` |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | Register FactGate versions and run OpenSpec `explore -> propose -> apply -> archive` workflows | `/00bot-spec explore`<br>`/00bot-spec propose` |
@@ -85,6 +85,18 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 ```
 
 `audit tone` never calls a model, edits the draft, or infers authorship. Save a `--json` report before editing, then pass it to `--compare-json` after revision. The report records per-file counts and a source-line structure mix, then labels each comparison `direct`, `qualified`, or `blocked` so added or removed files and prose moved into lists, tables, quotes, or code blocks are not mistaken for style improvement.
+
+### Find bugs without a prior report
+
+```sh
+00bot audit bugs --workspace .
+00bot audit bugs --target src --json
+00bot audit bugs --diff-base origin/main --fail-on-findings --json
+```
+
+`audit bugs` inspects Python, JavaScript and TypeScript source in the working tree, including local edits. It does not run project code, tests or models. Each **candidate** has a location, an explanation and a verification suggestion. Use `/00bot-audit bugs` for a read-only review of the actual behavior contract, including cases that rules miss. A clean scan is not proof that the project has no bugs.
+
+`--diff-base` uses a local Git reference without fetching. It checks **whole changed files**, not just new lines, plus non-ignored untracked sources. By default a completed scan exits `0`; `--fail-on-findings` makes candidates exit `1`. Incomplete coverage or invalid scope exits `2`. See [scope and limits](docs/codex-skills.md#bug-discovery). For an explicitly approved test run on committed code use `evolve --scan-only`; reserve `gate repair` for known defects.
 
 ### Run the software factory in your browser
 
@@ -146,8 +158,8 @@ The first command checks committed code. The second runs up to three foreground 
 
 ## 4. MCP Tools (`runtime/mcp_server.py`)
 
-Exposes 13 stdio JSON-RPC 2.0 tools across Antigravity, Claude Code, Codex, and Cursor:
-- **Audit, Copy & Probes:** `00bot_audit_router`, `00bot_audit_governance`, `00bot_scan_artifacts`, `00bot_copy_tone`
+Exposes 14 stdio JSON-RPC 2.0 tools across Antigravity, Claude Code, Codex, and Cursor:
+- **Audit, Copy & Probes:** `00bot_audit_router`, `00bot_audit_bugs`, `00bot_audit_governance`, `00bot_scan_artifacts`, `00bot_copy_tone`
 - **Skill Context:** `00bot_skill_route`, `00bot_skill_context`
 - **Delivery Gate:** `00bot_factgate_check`
 - **Fleet & Persona:** `00bot_design_bot`, `00bot_probe_bot`, `00bot_routine_healthcheck`, `00bot_transcript_healthcheck`, `00bot_export_bot`, `00bot_record_lesson`

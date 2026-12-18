@@ -80,6 +80,15 @@ if (skillMenu.status !== 0 || !skillMenu.stdout.includes('"decision": "menu"')) 
   throw new Error(`unified 00bot explicit Skill menu failed\n${skillMenu.stdout}\n${skillMenu.stderr}`);
 }
 
+const bugRoot = mkdtempSync(resolve(tmpdir(), "00bot-bug-scan-"));
+writeFileSync(resolve(bugRoot, "example.ts"), "const hits = rows.filter(async row => row.active);\n");
+const bugScan = spawnSync(process.execPath, [unifiedCli, "audit", "bugs", "--workspace", bugRoot, "--json"], {
+  encoding: "utf8",
+});
+if (bugScan.status !== 0 || JSON.parse(bugScan.stdout).findings?.[0]?.rule !== "js.async-predicate") {
+  throw new Error(`unified 00bot audit bugs failed\n${bugScan.stdout}\n${bugScan.stderr}`);
+}
+
 const toneRoot = mkdtempSync(resolve(tmpdir(), "00bot-tone-report-"));
 writeFileSync(resolve(toneRoot, "draft.md"), "说实话，先说结论：这是一段用于冒烟测试的短文。\n", "utf8");
 const toneReport = spawnSync(

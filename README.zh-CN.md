@@ -37,7 +37,7 @@ bash install.sh
 
 | 技能入口 | 什么时候用 | 常用口令示例 |
 | :--- | :--- | :--- |
-| **[00bot-audit](skills/00bot-audit/SKILL.md)** | 接手项目体检、查越权漏洞、查慢 SQL/索引、排查高并发瓶颈、拆巨型文件、生成项目 `AGENTS.md` 或 `DESIGN.json` | `/00bot-audit`（先看当前项目推荐菜单）<br>`/00bot-audit security db`（联合查安全与数据库）<br>`/00bot-audit perf`（查热路径高并发瓶颈）<br>`/00bot-audit agents`（按真实代码生成 AGENTS.md） |
+| **[00bot-audit](skills/00bot-audit/SKILL.md)** | 主动找 Bug、接手项目体检、查越权漏洞、查慢 SQL/索引、排查高并发瓶颈、拆巨型文件、生成项目 `AGENTS.md` 或 `DESIGN.json` | `/00bot-audit`（先看当前项目推荐菜单）<br>`/00bot-audit bugs`（主动找 Bug）<br>`/00bot-audit security db`（联合查安全与数据库）<br>`/00bot-audit perf`（查热路径高并发瓶颈）<br>`/00bot-audit agents`（按真实代码生成 AGENTS.md） |
 | **[00bot-copy](skills/00bot-copy/SKILL.md)** | 审小程序/网页提示语、去掉研发腔与 AI 翻译腔、做只读文风体检与前后对比、核对文案与代码是否一致、起草用户手册、维护 `COPY_RULES.md` | `/00bot-copy review src/pages/`（审页面文案与合规）<br>`/00bot-copy tone docs/guide.md`（中文正文文风体检）<br>`/00bot-copy polish README.md`（润色重写）<br>`/00bot-copy draft`（读代码写面向客户的产品说明） |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | 线上/联调接口报错追查首个失败节点、从 Bug 录屏抽帧排时间线、跑 Android / iOS 真机分层验证 | `/00bot-diagnose request`（查网关/多服务链路报错）<br>`/00bot-diagnose video`（FFmpeg 抽帧分析录屏）<br>`/00bot-diagnose device`（Android / iOS 真机验证） |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | 新功能动工前先探路、写 OpenSpec 变更提案与任务清单、在 FactGate 登记新版本号 | `/00bot-spec explore`（只读评估改动方案）<br>`/00bot-spec propose`（生成 proposal.md 与 tasks.md） |
@@ -79,6 +79,18 @@ bash install.sh
 ```
 
 `audit tone` 不调用模型、不修改稿件，也不判断作者身份。它默认从标准输出返回报告；先用 `--json` 保存改前报告，再在改稿后用 `--compare-json` 比较。报告保留文件级计数与正文/结构源行账本，并把对比标为 `direct`、`qualified` 或 `blocked`，避免把增删文件、或把正文搬进列表/表格/引用/代码块误判成文风改善。
+
+#### 主动找 Bug，不需要先登记故障
+
+```sh
+00bot audit bugs --workspace .
+00bot audit bugs --target src --json
+00bot audit bugs --diff-base origin/main --fail-on-findings --json
+```
+
+`audit bugs` 只读分析当前工作区的 Python、JavaScript 和 TypeScript 源码，包括未提交的修改。它不会运行项目代码、测试或模型。每条**候选问题**都有位置、原因和验证建议。用 `/00bot-audit bugs` 让助手继续对照行为约定找反例，补查静态规则覆盖不到的逻辑。零命中不代表项目没有 Bug。
+
+`--diff-base` 使用本地 Git 引用，不拉取远端。它检查**有变化的整个文件**，不是只检查新增行，也包括未被忽略的新源码。完整扫描默认退出 `0`；加 `--fail-on-findings` 后，有候选时退出 `1`。覆盖不完整或范围无效退出 `2`。详见[扫描范围与限制](docs/codex-skills.zh-CN.md#主动找-bug)。需要对已提交的代码执行经授权的测试时用 `evolve --scan-only`，确认缺陷后再用 `gate repair` 做修复验证。
 
 ### 2. FactGate 交付证据与红绿回归门禁（`00bot gate`）
 
@@ -195,9 +207,9 @@ bash install.sh
 
 ## 五、MCP 原生工具列表（供各 IDE 自动调用）
 
-通过 [mcp_config.json](mcp_config.json) 挂载 `runtime/mcp_server.py` 后，宿主环境可直接调用以下 13 个工具：
+通过 [mcp_config.json](mcp_config.json) 挂载 `runtime/mcp_server.py` 后，宿主环境可直接调用以下 14 个工具：
 
-- **审计、文案与探针**：`00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`、`00bot_copy_tone`
+- **审计、文案与探针**：`00bot_audit_router`、`00bot_audit_bugs`、`00bot_audit_governance`、`00bot_scan_artifacts`、`00bot_copy_tone`
 - **技能路由**：`00bot_skill_route`、`00bot_skill_context`
 - **交付门禁**：`00bot_factgate_check`
 - **机器人治理**：`00bot_design_bot`、`00bot_probe_bot`、`00bot_routine_healthcheck`、`00bot_transcript_healthcheck`、`00bot_export_bot`、`00bot_record_lesson`
@@ -216,7 +228,7 @@ bash install.sh
 ├── runtime/                      # Python 控制面源码 (harness, autopilot, factory, mcp_server, web_ui, bridges)
 ├── src/ + schemas/               # TypeScript 证据面源码与 JSON Schema (FactGate 核心)
 ├── skills/                       # 【给 AI 按需加载的 6 大技能包】（内含 30+ 份细分 references/*.md，人无需逐篇翻阅）
-│   ├── 00bot-audit/              #   ├─ 12 份代码/SQL/高并发/文档审计子规程 + 2 个探针脚本
+│   ├── 00bot-audit/              #   ├─ 13 份专项规程 + 主动找 Bug、治理校验与产物分布探针
 │   ├── 00bot-copy/               #   ├─ 6 份文案审校/文风体检/润色/起草/合规预设子规程
 │   ├── 00bot-bot/                #   ├─ 4 份机器人设计/巡检/UI/poteto 纪律子规程
 │   ├── 00bot-diagnose/           #   ├─ 5 份请求链路/录屏抽帧/Android & iOS 真机规程

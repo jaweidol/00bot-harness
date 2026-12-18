@@ -122,12 +122,30 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "00bot_audit_router",
-        "description": "Inspect a target workspace's top-level traits and return the integrated 00bot-audit (12 subcommands) and 00bot-copy (5 subcommands) routing menu, Mode R / Mode W-Doc permission gates, and FactGate handoff map.",
+        "description": "Inspect a target workspace's top-level traits and return the integrated 00bot-audit (13 subcommands) and 00bot-copy (5 subcommands) routing menu, Mode R / Mode W-Doc permission gates, and FactGate handoff map.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workspace": {"type": "string", "description": "Path to target workspace (default: current directory)"},
             },
+        },
+    },
+    {
+        "name": "00bot_audit_bugs",
+        "description": "Find static Python, JavaScript and TypeScript bug candidates, not confirmed defects. Read-only; no project code, tests or repairs run. A partial result is not a clean scan.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Local project root"},
+                "target": {"type": "string", "description": "Workspace-relative source file or directory"},
+                "diff_base": {"type": "string", "description": "Local Git ref for changed-file scope"},
+                "max_files": {"type": "integer", "minimum": 1, "maximum": 200000},
+                "max_depth": {"type": "integer", "minimum": 0, "maximum": 100},
+                "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 300},
+                "top_n": {"type": "integer", "minimum": 1, "maximum": 500},
+            },
+            "required": ["workspace"],
+            "additionalProperties": False,
         },
     },
     {
@@ -257,6 +275,12 @@ def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if norm == "00bot_audit_router":
         ws = Path(arguments.get("workspace") or ".").resolve()
         return audit_bridge.build_audit_menu(ws)
+    if norm == "00bot_audit_bugs":
+        return audit_bridge.run_bug_scan(
+            Path(arguments["workspace"]), target=arguments.get("target", "."), diff_base=arguments.get("diff_base"),
+            max_files=arguments.get("max_files", 200_000), max_depth=arguments.get("max_depth", 12),
+            timeout_seconds=arguments.get("timeout_seconds", 15.0), top_n=arguments.get("top_n", 15),
+        )
     if norm == "00bot_audit_governance":
         ws = Path(arguments["workspace"]).resolve()
         return audit_bridge.run_governance_audit(ws)

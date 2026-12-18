@@ -542,6 +542,28 @@ RENDERERS: Dict[str, Callable[[Dict[str, Any]], List[str]]] = {
 
 
 def _render_audit(data: Dict[str, Any]) -> List[str]:
+    if data.get("kind") == "00bot-audit/bug-report":
+        if "error" in data:
+            return [red(f"Bug scan: {data['error']}")]
+        scope = data["scope"]
+        lines = [
+            f"{bold('Bug scan')}  files={scope['filesScanned']}  candidates={data['total']}  scope={scope['target']}",
+            "  Static signals only. No project code executed; no bugs confirmed.",
+        ]
+        if scope.get("diffBase"):
+            lines.append(f"  Changed files vs tree {scope['diffBase'][:12]}")
+        if data["gaps"]:
+            lines.append(yellow("  Coverage gaps: " + ", ".join(f"{key}={count}" for key, count in data["gaps"].items())))
+        for row in data["findings"]:
+            related = f" (also line {row['relatedLine']})" if "relatedLine" in row else ""
+            lines.extend([
+                f"  {bold(row['file'])}:{row['line']}{related}  {cyan(row['rule'])}",
+                f"    {row['message']}",
+                f"    Verify: {row['verify']}",
+            ])
+        if data["total"] > len(data["findings"]):
+            lines.append(f"  Showing {len(data['findings'])} of {data['total']}; narrow --target or increase --top.")
+        return lines
     if data.get("kind") == "00bot-copy/tone-report":
         scope = data.get("scope", {})
         counts = data.get("counts", {})

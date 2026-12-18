@@ -1620,31 +1620,33 @@ def _main(argv: List[str]) -> int:
     # audit (00bot-audit & 00bot-copy routing + deterministic stdlib probes)
     p_audit = sub.add_parser(
         "audit",
-        help="Run 00bot-audit & 00bot-copy routing, governance checks, artifact probing, or prose-tone review",
+        help="Run read-only bug discovery, governance checks, artifact probing, or prose-tone review",
     )
     p_audit.add_argument(
         "action",
         nargs="?",
         default="menu",
-        choices=["menu", "governance", "artifacts", "tone"],
-        help="Audit action: menu (default), governance, artifacts, or tone",
+        choices=["menu", "bugs", "governance", "artifacts", "tone"],
+        help="Audit action: menu (default), bugs (Python, JS, TS), governance, artifacts, or tone",
     )
     p_audit.add_argument("--workspace", default=".", help="Target project workspace directory (default: .)")
     p_audit.add_argument(
         "--target",
         default=".",
-        help="Markdown/text file or directory relative to --workspace for tone",
+        help="File or directory relative to --workspace for bugs or tone",
     )
+    p_audit.add_argument("--diff-base", help="Bugs: scan changed files relative to a local Git ref, including untracked sources")
+    p_audit.add_argument("--fail-on-findings", action="store_true", help="Bugs: exit 1 on static candidates (default: report only)")
     p_audit.add_argument(
         "--compare-json",
         default="",
         help="Earlier tone-report JSON for before/after comparison (workspace-relative or absolute)",
     )
     p_audit.add_argument("--artifact-dir", action="append", default=[], help="Optional external artifact root (repeatable)")
-    p_audit.add_argument("--max-files", type=int, default=200_000, help="Hard file traversal budget for artifacts probe")
-    p_audit.add_argument("--max-depth", type=int, default=12, help="Max directory depth for artifacts probe")
-    p_audit.add_argument("--timeout", type=float, default=15.0, help="Wall-clock timeout in seconds for artifacts probe")
-    p_audit.add_argument("--top", type=int, default=15, help="Top-N leaderboard entries for artifacts probe")
+    p_audit.add_argument("--max-files", type=int, default=200_000, help="Entry budget for bugs and artifacts")
+    p_audit.add_argument("--max-depth", type=int, default=12, help="Max directory depth for bugs and artifacts")
+    p_audit.add_argument("--timeout", type=float, default=15.0, help="Cooperative timeout in seconds for bugs and artifacts")
+    p_audit.add_argument("--top", type=int, default=15, help="Max returned findings or leaderboard entries")
 
     p_skills = sub.add_parser(
         "skills",
@@ -1940,6 +1942,21 @@ def _main(argv: List[str]) -> int:
 
     if args.cmd == "audit":
         ws = Path(args.workspace).resolve()
+        if args.action == "bugs":
+            try:
+                res = audit_bridge.run_bug_scan(
+                    ws, target=args.target, diff_base=args.diff_base, max_files=args.max_files,
+                    max_depth=args.max_depth, timeout_seconds=args.timeout, top_n=args.top,
+                )
+            except ValueError as exc:
+                emit({"kind": "00bot-audit/bug-report", "ok": False, "outcome": "error", "error": str(exc)})
+                return 2
+            emit(res)
+            if not res["ok"]:
+                return 2
+            return 1 if args.fail_on_findings and res["total"] else 0
+        if args.diff_base is not None or args.fail_on_findings:
+            p_audit.error("--diff-base and --fail-on-findings require audit bugs")
         if args.action == "menu":
             res = audit_bridge.build_audit_menu(ws)
             emit(res)

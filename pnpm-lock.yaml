@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@babel/parser':
+        specifier: ^7.29.8
+        version: 7.29.8
       ajv:
         specifier: ^8.17.1
         version: 8.20.0

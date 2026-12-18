@@ -41,6 +41,9 @@ try {
   if (catalog.contentLoaded !== false || catalog.skills?.length !== 6) {
     throw new Error("packed Skill catalog is incomplete");
   }
+  writeFileSync(join(smokeDir, "example.ts"), "const invalid = amount === NaN;\n");
+  const scan = JSON.parse(run(binary, ["audit", "bugs", "--target", "example.ts", "--json"], { cwd: smokeDir }).stdout);
+  if (scan.findings?.[0]?.rule !== "js.nan-comparison") throw new Error("packed bug scanner is incomplete");
   const factoryHelp = run(binary, ["factory", "--help"], { cwd: smokeDir }).stdout;
   if (!factoryHelp.includes("--no-route-skills")) {
     throw new Error("packed Factory help is missing --no-route-skills");
