@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "version": "v1.2.0",
+  "documents": [
+    {
+      "documentId": "capture-evidence",
+      "requirementIds": [
+        "capture-preflight",
+        "capture-plan",
+        "step-screenshots",
+        "local-media",
+        "host-boundary",
+        "fix-evidence"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "capture-preflight",
+      "description": "Before capturing, `00bot capture preflight` reports whether capture can run on this machine: Node.js, a resolvable Playwright module, a browser that launches, and a plan host inside the host boundary.",
+      "caseIds": [
+        "capture-preflight-acceptance"
+      ]
+    },
+    {
+      "id": "capture-plan",
+      "description": "A capture plan is a user-authored JSON file inside the project (by convention under `.00bot/capture/`) with an id, a base URL and ordered steps.",
+      "caseIds": [
+        "capture-plan-acceptance"
+      ]
+    },
+    {
+      "id": "step-screenshots",
+      "description": "Every executed step produces one PNG screenshot taken after the step, or at the moment it failed.",
+      "caseIds": [
+        "step-screenshots-acceptance"
+      ]
+    },
+    {
+      "id": "local-media",
+      "description": "Screenshots and video stay in 00bot runtime state under `ZEROBOT_HOME`, partitioned per project.",
+      "caseIds": [
+        "local-media-acceptance"
+      ]
+    },
+    {
+      "id": "host-boundary",
+      "description": "Capture only visits loopback addresses and `.localhost` or `.test` hosts unless the run names extra hosts with `--allow-host`.",
+      "caseIds": [
+        "host-boundary-acceptance"
+      ]
+    },
+    {
+      "id": "fix-evidence",
+      "description": "`00bot capture compare` derives the verdict `reproduced-and-fixed` only when both records use the same plan digest, the baseline failed, the candidate passed every step, both ran at known, clean and different commits, and neither was blocked.",
+      "caseIds": [
+        "fix-evidence-acceptance"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "capture-preflight-acceptance",
+      "title": "Before capturing, `00bot capture preflight` reports whether capture can run on this machine: Node.js, a resolvable Playw",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.2.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "capture-plan-acceptance",
+      "title": "A capture plan is a user-authored JSON file inside the project (by convention under `.00bot/capture/`) with an id, a bas",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.2.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "step-screenshots-acceptance",
+      "title": "Every executed step produces one PNG screenshot taken after the step, or at the moment it failed.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.2.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "local-media-acceptance",
+      "title": "Screenshots and video stay in 00bot runtime state under `ZEROBOT_HOME`, partitioned per project.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.2.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "host-boundary-acceptance",
+      "title": "Capture only visits loopback addresses and `.localhost` or `.test` hosts unless the run names extra hosts with `--allow-",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.2.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "fix-evidence-acceptance",
+      "title": "`00bot capture compare` derives the verdict `reproduced-and-fixed` only when both records use the same plan digest, the ",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.2.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    }
+  ]
+}

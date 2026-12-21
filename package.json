@@ -48,6 +48,7 @@
     "dist",
     "bin",
     "runtime/*.py",
+    "runtime/capture_runner.mjs",
     "runtime/delivery_adapter/*.py",
     "runtime/factory_ui",
     "!runtime/factory_ui/__pycache__/**",
@@ -114,6 +115,7 @@
     "@changesets/cli": "^2.29.7",
     "@types/node": "^24.10.1",
     "@vitest/coverage-v8": "^4.0.15",
+    "playwright-core": "1.62.1",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^4.0.15"

@@ -165,6 +165,6 @@ metadata:
 
 在 `00bot-harness` 运行时中，本套件与控制面（CLI / MCP）及证据面（FactGate）原生联动：
 - **图片质检**：`00bot audit anatomy --target scene.png --json` 或 `00bot_audit_image` 提供离线检查清单和复核记录校验，不代替视觉观察，也不创建验收事实。
-- **原生确定性探针直调**：使用 `00bot audit bugs` 或 `00bot_audit_bugs` 查找静态缺陷候选。`00bot audit menu`、`00bot audit governance`、`00bot audit artifacts` 对应 `00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`，分别获取仓库特征路由、文档治理结果与产物分布基线。
+- **原生确定性探针直调**：使用 `00bot audit bugs` 或 `00bot_audit_bugs` 查找静态缺陷候选。使用 `00bot audit quality` 或 `00bot_audit_quality` 度量代码质量，并用 `--diff-base` 把问题分为 new、worsened、legacy；新代码按项目声明配置或语言规范检查，不按旧代码的多数写法。`00bot audit menu`、`00bot audit governance`、`00bot audit artifacts` 对应 `00bot_audit_router`、`00bot_audit_governance`、`00bot_scan_artifacts`，分别获取仓库特征路由、文档治理结果与产物分布基线。
 - **审计发现转入证据闭环（Mode R 之后）**：用户拍板批准处置卡后，可复现缺陷交由 `00bot-gate`（`repair` 模式）建立红-绿-回归 Repair Case（`shell: false` 安全参数数组），跨模块重构蓝图交由 `00bot-spec`（`propose` 模式）立项，验收与修复经验经 `00bot-gate`（`knowledge` 模式）脱敏沉淀并写入 `00bot lessons`（`TRY -> KEEP` 账本）。
 - **审批门禁对齐**：涉及外部写副作用或多方案架构取舍时，配合 `00bot` 结构化审批卡（`request_human_approval` / `ask_question`）收敛决策，不在正文发散追问。

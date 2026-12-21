@@ -18,7 +18,8 @@ Usage:
 
 Bot commands:
   doctor, init, list, design, probe, run, routine-check, transcript-check,
-  lessons, export, audit, skills, autopilot, factory, evolve, deliver, ui, tick, schedule
+  lessons, export, audit, skills, autopilot, factory, evolve, deliver, ui,
+  tick, schedule, capture
 
 FactGate commands:
   init, check, status, version, acceptance, repair, review
@@ -30,6 +31,7 @@ Quick start:
   00bot probe <bot>                              verify a bot (names and prefixes work)
   00bot factory --workspace . --goal "..."       plan, build in parallel, verify and review
   00bot audit bugs --workspace .                 find new bug candidates without running project code
+  00bot audit quality --diff-base main           hold new code to the standard
   00bot audit anatomy --target scene.png --json  prepare a visual review of hands and proportions
   00bot skills route --task "audit security"     choose one bounded Skill without loading all bodies
   00bot skills context --task "audit security"   load the selected Skill capsule within a char budget
@@ -38,6 +40,7 @@ Quick start:
   00bot ui --workspace .                         open the local software factory console
   00bot tick --workspace .                       run one queued goal and due routines
   00bot schedule print --cron --workspace .      print a scheduling template
+  00bot capture run --plan login.json            screenshot and video each step
   00bot list --json                              any command can emit raw JSON
 
 Run 00bot <command> --help for options, or 00bot gate --help for FactGate.`);

@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/version.schema.json",
+  "schemaVersion": 1,
+  "version": "v1.3.0",
+  "title": "Code quality analysis with a fixed standard for new code",
+  "documents": [
+    {
+      "id": "quality-gate",
+      "type": "product-requirement",
+      "title": "Code quality analysis and a new-code standard that ignores legacy inconsistency",
+      "ref": "docs/requirements/v1.3.0.md",
+      "primary": true
+    }
+  ],
+  "openSpec": {
+    "changeId": "quality-gate-v1-3",
+    "path": "openspec/changes/quality-gate-v1-3",
+    "status": "ready"
+  },
+  "sources": [],
+  "acceptance": {
+    "status": "pending"
+  },
+  "deployments": [],
+  "release": {
+    "status": "pending"
+  }
+}

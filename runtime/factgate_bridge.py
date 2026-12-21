@@ -42,6 +42,22 @@ AUTHORITY_BY_REQUEST_TYPE_CONTRACT = """## Authority by Request Type & Git Prote
 - **Git & User-Work Protection:** Preserve unrelated user changes. Never run destructive `git reset --hard`, `git clean`, or overwrite uncommitted user work to obtain a clean tree."""
 
 
+# New code follows a fixed standard, never the habits of the legacy code around it.
+NEW_CODE_STANDARD = (
+    "Write new and changed code to the project's declared formatter and linter "
+    "settings (.editorconfig, pyproject.toml, Prettier, ESLint), or to the "
+    "language's standard style when none is declared. Do not copy inconsistent "
+    "formatting or weak patterns from nearby legacy code, such as tab indentation, "
+    "var, swallowed exceptions or over-long functions. Leave unrelated legacy code "
+    "unchanged."
+)
+REVIEW_NEW_CODE_STANDARD = (
+    "Reject new or changed code that copies legacy defects or formatting instead "
+    "of the declared or language-standard style. Do not ask the change to fix "
+    "unrelated legacy code."
+)
+
+
 def _run_cli(workspace: Path, args: List[str]) -> Dict[str, Any]:
     if not CLI_PATH.exists():
         raise RuntimeError(f"FactGate CLI is not built at {CLI_PATH}. Run `pnpm build` first.")

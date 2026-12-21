@@ -13,6 +13,8 @@ export type SchemaName =
   | "version"
   | "evidence"
   | "autopilot-queue-item"
+  | "capture-plan"
+  | "capture-record"
   | "repair-case"
   | "review-policy"
   | "review-record"

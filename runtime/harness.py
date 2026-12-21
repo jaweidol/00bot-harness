@@ -1403,6 +1403,226 @@ def _delivery_options(args: argparse.Namespace) -> Dict[str, Any]:
     }
 
 
+def _add_capture_parser(sub: argparse._SubParsersAction) -> None:
+    p_capture = sub.add_parser(
+        "capture",
+        help="Screenshot each step and record video of a local web page run "
+        "as verifiable fix evidence",
+    )
+    p_capture.add_argument("action", choices=["preflight", "run", "verify", "compare"])
+    p_capture.add_argument(
+        "record", nargs="?", help="verify: project-relative capture record"
+    )
+    p_capture.add_argument("--workspace", default=".", help="Project root (default: .)")
+    p_capture.add_argument(
+        "--plan",
+        help="Project-relative capture plan, for example .00bot/capture/login.json",
+    )
+    p_capture.add_argument(
+        "--phase",
+        choices=["baseline", "candidate", "check"],
+        default="check",
+        help="run: baseline before the fix, candidate after it (default: check)",
+    )
+    p_capture.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="Also allow this test host besides localhost, .localhost and .test; "
+        "repeatable",
+    )
+    p_capture.add_argument(
+        "--baseline", help="compare: record of the failing run before the fix"
+    )
+    p_capture.add_argument(
+        "--candidate", help="compare: record of the passing run after the fix"
+    )
+
+
+def _capture_preflight(capture, workspace: Path, args: argparse.Namespace):
+    res = capture.preflight(workspace, args.plan, args.allow_host)
+    return res, 0 if res["ready"] else 2
+
+
+def _capture_run(capture, workspace: Path, args: argparse.Namespace):
+    if not args.plan:
+        raise ValueError("capture run requires --plan")
+    try:
+        res = capture.run_capture(workspace, args.plan, args.phase, args.allow_host)
+    except capture.CaptureRefused as exc:
+        return {"kind": "00bot-capture", "outcome": "refused", "reason": str(exc)}, 2
+    return res, {"pass": 0, "fail": 1}.get(res["outcome"], 2)
+
+
+def _capture_verify(capture, workspace: Path, args: argparse.Namespace):
+    if not args.record:
+        raise ValueError("capture verify requires a record path")
+    res = capture.verify(workspace, args.record)
+    return res, 0 if res["ok"] else 1
+
+
+def _capture_compare(capture, workspace: Path, args: argparse.Namespace):
+    if not (args.baseline and args.candidate):
+        raise ValueError("capture compare requires --baseline and --candidate records")
+    res = capture.compare(workspace, args.baseline, args.candidate)
+    return res, 0 if res["verdict"] == "reproduced-and-fixed" else 1
+
+
+CAPTURE_ACTIONS = {
+    "preflight": _capture_preflight,
+    "run": _capture_run,
+    "verify": _capture_verify,
+    "compare": _capture_compare,
+}
+
+
+def _run_capture(args: argparse.Namespace, emit) -> int:
+    """Exit codes: run 0 pass, 1 fail, 2 blocked or refused; preflight 0 ready,
+    2 blocked; verify 0 ok, 1 mismatch; compare 0 qualified, 1 not qualified."""
+    import capture
+
+    workspace = Path(args.workspace).resolve()
+    res, code = CAPTURE_ACTIONS[args.action](capture, workspace, args)
+    emit(res)
+    return code
+
+
+def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
+    p_audit = sub.add_parser(
+        "audit",
+        help="Run read-only bug discovery, code quality, visual review checks, "
+        "governance, artifact or tone audits",
+    )
+    p_audit.add_argument(
+        "action",
+        nargs="?",
+        default="menu",
+        choices=[
+            "menu",
+            "bugs",
+            "quality",
+            *audit_bridge.IMAGE_AUDITS,
+            "governance",
+            "artifacts",
+            "tone",
+        ],
+        help="Default: menu. Image modes prepare or validate a visual review, "
+        "not model inference",
+    )
+    p_audit.add_argument(
+        "--workspace",
+        default=".",
+        help="Target project workspace directory (default: .)",
+    )
+    p_audit.add_argument(
+        "--target",
+        default=".",
+        help="Workspace-relative source, prose or image path (PNG, JPEG or WebP)",
+    )
+    p_audit.add_argument(
+        "--before",
+        help="Image-compare: original workspace-relative image; --target is the edit",
+    )
+    p_audit.add_argument(
+        "--review-stdin",
+        action="store_true",
+        help="Image modes: validate the completed review object from stdin (JSON)",
+    )
+    p_audit.add_argument(
+        "--compare-json",
+        default="",
+        help="Earlier tone-report JSON for before/after comparison "
+        "(workspace-relative or absolute)",
+    )
+    p_audit.add_argument(
+        "--artifact-dir",
+        action="append",
+        default=[],
+        help="Optional external artifact root (repeatable)",
+    )
+    _add_audit_scan_options(p_audit)
+    return p_audit
+
+
+def _add_audit_scan_options(p_audit: argparse.ArgumentParser) -> None:
+    """Options of the source scans (bugs, quality) and the artifact probe budgets."""
+    p_audit.add_argument(
+        "--diff-base",
+        help="Bugs and quality: scan changed files relative to a local Git ref, "
+        "including untracked sources",
+    )
+    p_audit.add_argument(
+        "--fail-on-findings",
+        action="store_true",
+        help="Bugs: exit 1 on static candidates. "
+        "Quality: exit 1 on new or worsened findings only",
+    )
+    p_audit.add_argument(
+        "--enqueue",
+        action="store_true",
+        help="Bugs: materialize top static findings into .00bot/queue/*.json tickets",
+    )
+    p_audit.add_argument(
+        "--max-files",
+        type=int,
+        default=200_000,
+        help="Entry budget for bugs and artifacts",
+    )
+    p_audit.add_argument(
+        "--max-depth",
+        type=int,
+        default=12,
+        help="Max directory depth for bugs and artifacts",
+    )
+    p_audit.add_argument(
+        "--timeout",
+        type=float,
+        default=15.0,
+        help="Cooperative timeout in seconds for bugs and artifacts",
+    )
+    p_audit.add_argument(
+        "--top",
+        type=int,
+        default=15,
+        help="Max returned findings or leaderboard entries",
+    )
+
+
+def _audit_option_error(args: argparse.Namespace) -> Optional[str]:
+    """Why the options do not fit a non-image audit other than bugs, or None."""
+    if args.enqueue:
+        return "--enqueue requires audit bugs"
+    diff_options = args.diff_base is not None or args.fail_on_findings
+    if diff_options and args.action != "quality":
+        return "--diff-base and --fail-on-findings require audit bugs or quality"
+    return None
+
+
+def _run_audit_quality(args: argparse.Namespace, workspace: Path, emit) -> int:
+    """Exit 2 when the scan is invalid or incomplete. With --fail-on-findings,
+    exit 1 only for new or worsened findings; legacy findings never fail."""
+    try:
+        res = audit_bridge.run_quality_scan(
+            workspace,
+            target=args.target,
+            diff_base=args.diff_base,
+            max_files=args.max_files,
+            max_depth=args.max_depth,
+            timeout_seconds=args.timeout,
+            top_n=args.top,
+        )
+    except ValueError as exc:
+        error = {"ok": False, "outcome": "error", "error": str(exc)}
+        emit({"kind": "00bot-audit/quality-report", **error})
+        return 2
+    emit(res)
+    if not res["ok"]:
+        return 2
+    blocking = res["summary"]["new"] + res["summary"]["worsened"]
+    return 1 if args.fail_on_findings and blocking else 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     debug = "--debug" in argv or bool(os.environ.get("ZEROBOT_DEBUG"))
@@ -1533,6 +1753,7 @@ def _main(argv: List[str]) -> int:
     p_accept.add_argument("--version", required=True, help="FactGate version such as v1.1.0")
     p_accept.add_argument("--run", action="store_true", help="Run the linked Python and JS/TS tests and record their results")
     p_accept.add_argument("--tests", default="tests/python", help="Test folder to scan (default: tests/python)")
+    _add_capture_parser(sub)
     p_stats = sub.add_parser("stats", help="Summarize factory run outcomes, failure reasons and time per stage")
     p_stats.add_argument("--workspace", default=".", help="Git project root (default: .)")
     p_stats.add_argument("--all-projects", action="store_true", help="Include every project under ZEROBOT_HOME")
@@ -1632,38 +1853,7 @@ def _main(argv: List[str]) -> int:
     p_deliv.add_argument("--rule", default="", help="Reusable rule for the TRY -> KEEP ledger (capture-knowledge)")
 
     # audit (00bot-audit & 00bot-copy routing + deterministic stdlib probes)
-    p_audit = sub.add_parser(
-        "audit",
-        help="Run read-only bug discovery, visual review checks, governance, artifact or tone audits",
-    )
-    p_audit.add_argument(
-        "action",
-        nargs="?",
-        default="menu",
-        choices=["menu", "bugs", *audit_bridge.IMAGE_AUDITS, "governance", "artifacts", "tone"],
-        help="Default: menu. Image modes prepare or validate a visual review, not model inference",
-    )
-    p_audit.add_argument("--workspace", default=".", help="Target project workspace directory (default: .)")
-    p_audit.add_argument(
-        "--target",
-        default=".",
-        help="Workspace-relative source, prose or image path (PNG, JPEG or WebP)",
-    )
-    p_audit.add_argument("--before", help="Image-compare: original workspace-relative image; --target is the edit")
-    p_audit.add_argument("--review-stdin", action="store_true", help="Image modes: validate the completed review object from stdin (JSON)")
-    p_audit.add_argument("--diff-base", help="Bugs: scan changed files relative to a local Git ref, including untracked sources")
-    p_audit.add_argument("--fail-on-findings", action="store_true", help="Bugs: exit 1 on static candidates (default: report only)")
-    p_audit.add_argument("--enqueue", action="store_true", help="Bugs: materialize top static findings into .00bot/queue/*.json tickets")
-    p_audit.add_argument(
-        "--compare-json",
-        default="",
-        help="Earlier tone-report JSON for before/after comparison (workspace-relative or absolute)",
-    )
-    p_audit.add_argument("--artifact-dir", action="append", default=[], help="Optional external artifact root (repeatable)")
-    p_audit.add_argument("--max-files", type=int, default=200_000, help="Entry budget for bugs and artifacts")
-    p_audit.add_argument("--max-depth", type=int, default=12, help="Max directory depth for bugs and artifacts")
-    p_audit.add_argument("--timeout", type=float, default=15.0, help="Cooperative timeout in seconds for bugs and artifacts")
-    p_audit.add_argument("--top", type=int, default=15, help="Max returned findings or leaderboard entries")
+    p_audit = _add_audit_parser(sub)
 
     p_skills = sub.add_parser(
         "skills",
@@ -1853,6 +2043,9 @@ def _main(argv: List[str]) -> int:
         emit(res)
         return 0
 
+    if args.cmd == "capture":
+        return _run_capture(args, emit)
+
     if args.cmd == "stats":
         import factory_telemetry
         if args.last is not None and args.last < 1:
@@ -2002,8 +2195,11 @@ def _main(argv: List[str]) -> int:
             if not res["ok"]:
                 return 2
             return 1 if args.fail_on_findings and res["total"] else 0
-        if args.diff_base is not None or args.fail_on_findings or args.enqueue:
-            p_audit.error("--diff-base, --fail-on-findings and --enqueue require audit bugs")
+        error = _audit_option_error(args)
+        if error:
+            p_audit.error(error)
+        if args.action == "quality":
+            return _run_audit_quality(args, ws, emit)
         if args.action == "menu":
             res = audit_bridge.build_audit_menu(ws)
             emit(res)

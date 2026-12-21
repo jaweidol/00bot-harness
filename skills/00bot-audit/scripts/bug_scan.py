@@ -111,21 +111,47 @@ def _target(root: Path, target: str) -> Path:
     return path
 
 
+def _git(root: Path, deadline: float, *args) -> bytes:
+    """Run read-only local Git without a shell, lazy fetches or remote protocols."""
+    try:
+        return subprocess.run(
+            [
+                "git",
+                "--no-optional-locks",
+                "--literal-pathspecs",
+                "-c",
+                "core.fsmonitor=false",
+                *args,
+            ],
+            cwd=root,
+            env={
+                **{
+                    key: os.environ[key]
+                    for key in ("PATH", "SystemRoot")
+                    if key in os.environ
+                },
+                "GIT_NO_LAZY_FETCH": "1",
+                "GIT_ALLOW_PROTOCOL": "",
+            },
+            check=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=max(0.001, deadline - time.monotonic()),
+            shell=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(
+            "Cannot read local Git scope; check --diff-base, workspace and time limit"
+        ) from exc
+
+
 def _diff_scope(root: Path, target: str, base: str, deadline: float):
     if not isinstance(base, str) or not re.fullmatch(r"[\w][\w./~^-]{0,199}", base):
         raise ValueError("Expected a local Git reference for --diff-base")
 
     def git(*args):
-        try:
-            return subprocess.run(
-                ["git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", *args], cwd=root,
-                env={**{key: os.environ[key] for key in ("PATH", "SystemRoot") if key in os.environ},
-                     "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""},
-                check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                timeout=max(0.001, deadline - time.monotonic()), shell=False,
-            ).stdout
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise ValueError("Cannot read local Git scope; check --diff-base, workspace and time limit") from exc
+        return _git(root, deadline, *args)
 
     if git("rev-parse", "--show-prefix").strip():
         raise ValueError("Use the Git root as --workspace and narrow with --target")
@@ -164,23 +190,14 @@ def _javascript_checks(sources: list, deadline: float):
     return results
 
 
-def scan(workspace: Path, *, target: str = ".", diff_base: str | None = None, max_files: int = 200_000,
-         max_depth: int = 12, timeout_seconds: float = 15.0, top_n: int = 15) -> dict:
-    if (type(max_files) is not int or not 1 <= max_files <= 200_000
-            or type(max_depth) is not int or not 0 <= max_depth <= 100
-            or type(top_n) is not int or not 1 <= top_n <= 500
-            or type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 300):
-        raise ValueError("Expected max-files 1..200000, max-depth 0..100, top 1..500 and timeout (0, 300]")
-    deadline = time.monotonic() + timeout_seconds
-    root = workspace.resolve()
-    start = _target(root, target)
-    target_name = start.relative_to(root).as_posix()
-    tree, blobs, current = _diff_scope(root, target_name, diff_base, deadline) if diff_base is not None else (None, {}, None)
-    gaps = Counter()
-    counts = Counter()
-    matches = []
-    scripts = {}
-    size = visited = unchanged = 0
+def walk(
+    start: Path, *, max_files: int, max_depth: int, deadline: float, gaps: Counter
+):
+    """Yield supported source files under start in name order.
+
+    Budget and access problems are counted in `gaps`.
+    """
+    visited = 0
 
     def visit(path: Path, depth: int):
         nonlocal visited
@@ -218,7 +235,50 @@ def scan(workspace: Path, *, target: str = ".", diff_base: str | None = None, ma
         except (OSError, RuntimeError):
             gaps["unreadable"] += 1
 
-    for path in visit(start, 0):
+    yield from visit(start, 0)
+
+
+def scan(
+    workspace: Path,
+    *,
+    target: str = ".",
+    diff_base: str | None = None,
+    max_files: int = 200_000,
+    max_depth: int = 12,
+    timeout_seconds: float = 15.0,
+    top_n: int = 15,
+) -> dict:
+    if (
+        type(max_files) is not int
+        or not 1 <= max_files <= 200_000
+        or type(max_depth) is not int
+        or not 0 <= max_depth <= 100
+        or type(top_n) is not int
+        or not 1 <= top_n <= 500
+        or type(timeout_seconds) not in (int, float)
+        or not 0 < timeout_seconds <= 300
+    ):
+        raise ValueError(
+            "Expected max-files 1..200000, max-depth 0..100, top 1..500 "
+            "and timeout (0, 300]"
+        )
+    deadline = time.monotonic() + timeout_seconds
+    root = workspace.resolve()
+    start = _target(root, target)
+    target_name = start.relative_to(root).as_posix()
+    tree, blobs, current = (
+        _diff_scope(root, target_name, diff_base, deadline)
+        if diff_base is not None
+        else (None, {}, None)
+    )
+    gaps = Counter()
+    counts = Counter()
+    matches = []
+    scripts = {}
+    size = unchanged = 0
+    for path in walk(
+        start, max_files=max_files, max_depth=max_depth, deadline=deadline, gaps=gaps
+    ):
         name = path.relative_to(root).as_posix()
         if current is not None and name not in current:
             continue

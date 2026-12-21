@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/jaweidol/00bot-harness/main/schemas/capture-plan.schema.json",
+  "title": "00bot capture plan",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "baseUrl", "steps"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "baseUrl": { "type": "string", "pattern": "^https?://[^/\\s]+" },
+    "viewport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 320, "maximum": 3840 },
+        "height": { "type": "integer", "minimum": 240, "maximum": 2160 }
+      }
+    },
+    "stepTimeoutMs": { "type": "integer", "minimum": 1000, "maximum": 120000, "default": 10000 },
+    "video": { "type": "boolean", "default": true },
+    "steps": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/step" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+    "step": {
+      "type": "object",
+      "required": ["id", "action"],
+      "properties": { "id": { "$ref": "#/$defs/id" } },
+      "oneOf": [
+        { "$ref": "#/$defs/action/goto" },
+        { "$ref": "#/$defs/action/click" },
+        { "$ref": "#/$defs/action/fill" },
+        { "$ref": "#/$defs/action/press" },
+        { "$ref": "#/$defs/action/waitFor" },
+        { "$ref": "#/$defs/action/expectText" },
+        { "$ref": "#/$defs/action/expectVisible" },
+        { "$ref": "#/$defs/action/expectUrl" }
+      ]
+    },
+    "action": {
+      "goto": { "type": "object", "additionalProperties": false, "required": ["url"], "properties": { "id": true, "action": { "const": "goto" }, "url": { "$ref": "#/$defs/text" } } },
+      "click": { "type": "object", "additionalProperties": false, "required": ["selector"], "properties": { "id": true, "action": { "const": "click" }, "selector": { "$ref": "#/$defs/text" } } },
+      "fill": { "type": "object", "additionalProperties": false, "required": ["selector", "value"], "properties": { "id": true, "action": { "const": "fill" }, "selector": { "$ref": "#/$defs/text" }, "value": { "$ref": "#/$defs/text" } } },
+      "press": { "type": "object", "additionalProperties": false, "required": ["selector", "key"], "properties": { "id": true, "action": { "const": "press" }, "selector": { "$ref": "#/$defs/text" }, "key": { "$ref": "#/$defs/text" } } },
+      "waitFor": { "type": "object", "additionalProperties": false, "required": ["selector"], "properties": { "id": true, "action": { "const": "waitFor" }, "selector": { "$ref": "#/$defs/text" } } },
+      "expectText": { "type": "object", "additionalProperties": false, "required": ["selector", "text"], "properties": { "id": true, "action": { "const": "expectText" }, "selector": { "$ref": "#/$defs/text" }, "text": { "$ref": "#/$defs/text" } } },
+      "expectVisible": { "type": "object", "additionalProperties": false, "required": ["selector"], "properties": { "id": true, "action": { "const": "expectVisible" }, "selector": { "$ref": "#/$defs/text" } } },
+      "expectUrl": { "type": "object", "additionalProperties": false, "required": ["url"], "properties": { "id": true, "action": { "const": "expectUrl" }, "url": { "$ref": "#/$defs/text" } } }
+    }
+  }
+}

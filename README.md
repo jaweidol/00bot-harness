@@ -98,6 +98,17 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 
 `--diff-base` uses a local Git reference without fetching. It checks **whole changed files**, not just new lines, plus non-ignored untracked sources. By default a completed scan exits `0`; `--fail-on-findings` makes candidates exit `1`. Incomplete coverage or invalid scope exits `2`. See [scope and limits](docs/codex-skills.md#bug-discovery). For an explicitly approved test run on committed code use `evolve --scan-only`; reserve `gate repair` for known defects.
 
+### Check code quality without copying legacy habits
+
+```sh
+00bot audit quality --workspace .
+00bot audit quality --diff-base origin/main --fail-on-findings --json
+```
+
+`audit quality` measures Python, JavaScript and TypeScript functions (length, complexity, nesting, parameters) and flags risky patterns such as swallowed exceptions, bare `except`, mutable defaults, `var`, `any` and debugger statements, plus tab indentation, trailing spaces, CRLF and over-long lines. New code is held to one standard: the project's declared settings (`.editorconfig`, `[tool.ruff]` or `[tool.black]` in `pyproject.toml`, Prettier), or the language's standard style when nothing is declared. The style that most existing code happens to use is never the standard, so a messy project does not lower the bar. Declare your settings if your project deliberately differs, for example `max_line_length = 120` in `.editorconfig`.
+
+With `--diff-base`, each finding is `new` (added lines, or a function that is new or newly over a limit), `worsened` (a function already over a limit got worse) or `legacy`. `--fail-on-findings` exits `1` only for new or worsened findings, so old problems are reported but never block a change. The report's `inventory` lists the mixed legacy habits in each changed file next to the standard new code was held to. Autopilot and factory builders get the same rule in their instructions, and factory reviewers reject new code that copies legacy defects.
+
 ### Review generated images
 
 Attach the image in a vision-capable chat and use `/00bot-audit image` for 12 checks, `anatomy` for extra hands and proportions, `physics` for contact and perspective, or `image-text` for reading direction. Use `/00bot-audit image-compare` with both the original and edit. Without an image you can ask for generation constraints, not a verdict.
@@ -108,6 +119,20 @@ Attach the image in a vision-capable chat and use `/00bot-audit image` for 12 ch
 ```
 
 The offline CLI prepares a [review template](docs/codex-skills.md#visual-review), not a visual prediction. Without observations it returns `needs-review` (exit `2`). It never uploads or edits an image.
+
+### Capture visual evidence of a web page fix
+
+Describe the steps that show a bug in a capture plan, a JSON file under `.00bot/capture/`. 00bot drives a local page in a headless browser, takes a screenshot after every step and records a video. Run it once on the commit with the bug (`baseline`, expected to fail) and once on the commit with the fix (`candidate`, expected to pass).
+
+```sh
+00bot capture preflight --plan .00bot/capture/login.json   # ready, or blocked with the reason
+00bot capture run --plan .00bot/capture/login.json --phase baseline
+00bot capture run --plan .00bot/capture/login.json --phase candidate
+00bot capture compare --baseline <baseline record> --candidate <candidate record>
+00bot capture verify <record>
+```
+
+`compare` returns `reproduced-and-fixed` only when the same plan failed at one clean commit and passed at a different clean commit. Screenshots and video stay under `ZEROBOT_HOME`. The record in the project (`.factgate/captures/` or `.00bot/captures/`) keeps only file names, SHA-256 digests and sizes, and `verify` checks that the local media still match. Plans use steps such as `goto`, `fill`, `click` and `expectText`, never scripts. Only `localhost`, `.localhost` and `.test` hosts are visited unless you pass `--allow-host`, and other requests are blocked and counted. Playwright is optional: install `playwright` or `playwright-core` in the project, or set `ZEROBOT_PLAYWRIGHT`. `capture run` exits `0` on pass, `1` on fail and `2` when blocked, so a Repair Case can use it as its reproduction command. Plans are committed with the project, so use test data only.
 
 ### Run the software factory in your browser
 

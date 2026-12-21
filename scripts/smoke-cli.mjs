@@ -37,6 +37,17 @@ for (const [args, expected] of [
   [["evolve", "--help"], ["--scan-only", "--cycles", "--every", "--self-upgrade", ...factoryOptions, ...deliveryOptions]],
   [["deliver", "--help"], ["--run-id", "--verify-timeout", ...deliveryOptions]],
   [["schedule", "print", "--cron", "--workspace", "."], ["00bot tick --workspace"]],
+  [
+    ["capture", "--help"],
+    [
+      "preflight",
+      "--plan",
+      "--phase",
+      "--allow-host",
+      "--baseline",
+      "--candidate",
+    ],
+  ],
 ]) {
   const result = spawnSync(process.execPath, [unifiedCli, ...args], { encoding: "utf8" });
   if (result.status !== 0 || !expected.every((text) => result.stdout.includes(text))) {
@@ -87,6 +98,19 @@ const bugScan = spawnSync(process.execPath, [unifiedCli, "audit", "bugs", "--wor
 });
 if (bugScan.status !== 0 || JSON.parse(bugScan.stdout).findings?.[0]?.rule !== "js.async-predicate") {
   throw new Error(`unified 00bot audit bugs failed\n${bugScan.stdout}\n${bugScan.stderr}`);
+}
+
+writeFileSync(resolve(bugRoot, "legacy.js"), "var total = 0;\n");
+const qualityScan = spawnSync(
+  process.execPath,
+  [unifiedCli, "audit", "quality", "--workspace", bugRoot, "--json"],
+  { encoding: "utf8" },
+);
+const quality = qualityScan.status === 0 ? JSON.parse(qualityScan.stdout) : {};
+const qualityKind = quality.kind === "00bot-audit/quality-report";
+if (!qualityKind || quality.legacy?.byRule?.["js.var"] !== 1) {
+  const output = `${qualityScan.stdout}\n${qualityScan.stderr}`;
+  throw new Error(`unified 00bot audit quality failed\n${output}`);
 }
 
 const visualReview = spawnSync(

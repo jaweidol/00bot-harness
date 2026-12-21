@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "version": "v1.3.0",
+  "documents": [
+    {
+      "documentId": "quality-gate",
+      "requirementIds": [
+        "quality-analysis",
+        "house-standard",
+        "new-code-gate",
+        "legacy-inventory",
+        "builder-standard"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "quality-analysis",
+      "description": "`00bot audit quality` reports, for Python, JavaScript and TypeScript, per-function length, cyclomatic complexity, nesting depth and parameter count against fixed limits, and risky patterns: swallowed exceptions, bare `except`, mutable default arguments, debugger statements, `var`, explicit `any` and",
+      "caseIds": [
+        "quality-analysis-acceptance"
+      ]
+    },
+    {
+      "id": "house-standard",
+      "description": "Style settings come from the project's declared configuration (`.editorconfig`, `[tool.ruff]` or `[tool.black]` in `pyproject.toml`, a Prettier JSON config) and otherwise from documented language defaults.",
+      "caseIds": [
+        "house-standard-acceptance"
+      ]
+    },
+    {
+      "id": "new-code-gate",
+      "description": "With `--diff-base`, every finding is classified as `new` (on an added line, or in a function that is new or newly over a limit), `worsened` (a function already over a limit got worse) or `legacy` (already present at the base).",
+      "caseIds": [
+        "new-code-gate-acceptance"
+      ]
+    },
+    {
+      "id": "legacy-inventory",
+      "description": "For the files in scope, the report counts the inconsistent legacy patterns it found, such as tab and space indentation, CRLF line endings and `var`.",
+      "caseIds": [
+        "legacy-inventory-acceptance"
+      ]
+    },
+    {
+      "id": "builder-standard",
+      "description": "Autopilot and factory builders are told to write new code to the declared or language-standard style, not the inconsistent patterns nearby, and to leave unrelated legacy code alone.",
+      "caseIds": [
+        "builder-standard-acceptance"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "quality-analysis-acceptance",
+      "title": "`00bot audit quality` reports, for Python, JavaScript and TypeScript, per-function length, cyclomatic complexity, nestin",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.3.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "house-standard-acceptance",
+      "title": "Style settings come from the project's declared configuration (`.editorconfig`, `[tool.ruff]` or `[tool.black]` in `pypr",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.3.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "new-code-gate-acceptance",
+      "title": "With `--diff-base`, every finding is classified as `new` (on an added line, or in a function that is new or newly over a",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.3.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "legacy-inventory-acceptance",
+      "title": "For the files in scope, the report counts the inconsistent legacy patterns it found, such as tab and space indentation, ",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.3.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "builder-standard-acceptance",
+      "title": "Autopilot and factory builders are told to write new code to the declared or language-standard style, not the inconsiste",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.3.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    }
+  ]
+}

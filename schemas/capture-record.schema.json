@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/jaweidol/00bot-harness/main/schemas/capture-record.schema.json",
+  "title": "00bot capture record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "planId", "plan", "planDigest", "phase", "runId", "startedAt", "finishedAt",
+               "revision", "outcome", "failedStep", "reasons", "steps", "blockedRequests", "media"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "00bot-capture" },
+    "planId": { "$ref": "#/$defs/id" },
+    "plan": { "$ref": "#/$defs/repoPath" },
+    "planDigest": { "$ref": "#/$defs/sha256" },
+    "phase": { "enum": ["baseline", "candidate", "check"] },
+    "runId": { "type": "string", "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}$" },
+    "startedAt": { "type": "string", "format": "date-time" },
+    "finishedAt": { "type": "string", "format": "date-time" },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "dirty"],
+      "properties": {
+        "commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40,64}$" },
+        "dirty": { "type": ["boolean", "null"] }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "playwright": { "type": ["string", "null"] }, "browser": { "type": ["string", "null"] } }
+    },
+    "outcome": { "enum": ["pass", "fail", "blocked"] },
+    "failedStep": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "reasons": { "type": "array", "items": { "type": "string", "maxLength": 1000 } },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "action", "status"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "action": { "enum": ["goto", "click", "fill", "press", "waitFor", "expectText", "expectVisible", "expectUrl"] },
+          "status": { "enum": ["pass", "fail", "not-run"] },
+          "durationMs": { "type": "integer", "minimum": 0 },
+          "error": { "type": "string", "maxLength": 300 },
+          "screenshot": { "$ref": "#/$defs/media" },
+          "screenshotMissing": { "const": true }
+        }
+      }
+    },
+    "video": { "$ref": "#/$defs/media" },
+    "blockedRequests": { "type": "integer", "minimum": 0 },
+    "media": { "type": "string", "pattern": "^\\$ZEROBOT_HOME/projects/[a-z0-9-]+/captures/[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}$" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "repoPath": { "type": "string", "minLength": 1, "pattern": "^(?![A-Za-z]:|/|\\\\)(?!.*(?:^|/)\\.\\.(?:/|$)).+$" },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256", "bytes"],
+      "properties": {
+        "file": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "bytes": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

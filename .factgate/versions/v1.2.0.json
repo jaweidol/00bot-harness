@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/version.schema.json",
+  "schemaVersion": 1,
+  "version": "v1.2.0",
+  "title": "Verifiable fix evidence for web pages",
+  "documents": [
+    {
+      "id": "capture-evidence",
+      "type": "product-requirement",
+      "title": "Step screenshots, run video and reproducible fix evidence for web pages",
+      "ref": "docs/requirements/v1.2.0.md",
+      "primary": true
+    }
+  ],
+  "openSpec": {
+    "changeId": "capture-evidence-v1-2",
+    "path": "openspec/changes/capture-evidence-v1-2",
+    "status": "ready"
+  },
+  "sources": [],
+  "acceptance": {
+    "status": "pending"
+  },
+  "deployments": [],
+  "release": {
+    "status": "pending"
+  }
+}

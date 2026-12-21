@@ -317,6 +317,13 @@ def run_bug_scan(
                     max_depth=max_depth, timeout_seconds=timeout_seconds, top_n=top_n)
 
 
+def run_quality_scan(workspace: Path, **options: Any) -> Dict[str, Any]:
+    """Options are QualityOptions fields; invalid values raise ValueError."""
+    path = AUDIT_SKILL_DIR / "scripts" / "quality_scan.py"
+    mod = _load_script_module("zerobot_audit_quality", path)
+    return mod.scan(workspace, mod.QualityOptions(**options))
+
+
 def run_image_audit(
     workspace: Path, target: str, mode: str = "image", before: Optional[str] = None,
     review: Optional[dict] = None, review_stream: Optional[BinaryIO] = None,

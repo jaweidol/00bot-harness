@@ -92,6 +92,17 @@ bash install.sh
 
 `--diff-base` 使用本地 Git 引用，不拉取远端。它检查**有变化的整个文件**，不是只检查新增行，也包括未被忽略的新源码。完整扫描默认退出 `0`；加 `--fail-on-findings` 后，有候选时退出 `1`。覆盖不完整或范围无效退出 `2`。详见[扫描范围与限制](docs/codex-skills.zh-CN.md#主动找-bug)。需要对已提交的代码执行经授权的测试时用 `evolve --scan-only`，确认缺陷后再用 `gate repair` 做修复验证。
 
+#### 代码质量检查：新代码不跟着旧代码的坏习惯走
+
+```sh
+00bot audit quality --workspace .
+00bot audit quality --diff-base origin/main --fail-on-findings --json
+```
+
+`audit quality` 统计 Python、JavaScript 和 TypeScript 函数的长度、圈复杂度、嵌套深度和参数个数，并标出吞掉异常、裸 `except`、可变默认参数、`var`、`any`、调试语句，以及 Tab 缩进、行尾空格、CRLF 和超长行。新代码只按一套标准检查：项目声明的配置（`.editorconfig`、`pyproject.toml` 里的 `[tool.ruff]` 或 `[tool.black]`、Prettier），没有声明时使用该语言的通用规范。旧代码里“多数人怎么写”永远不会成为标准，所以项目再乱也不会拉低新代码的要求。如果项目有意采用不同写法，请把它写进配置，例如在 `.editorconfig` 里设置 `max_line_length = 120`。
+
+加 `--diff-base` 后，每条问题分为 `new`（新增行，或新出现、新超标的函数）、`worsened`（原本就超标的函数变得更差）和 `legacy`（旧问题）。`--fail-on-findings` 只在出现 new 或 worsened 时退出 `1`，旧问题只报告、不阻断。报告里的 `inventory` 会列出改动文件中混用的旧写法，并写明新代码实际遵循的标准。Autopilot 和 factory 的开发代理也会收到同一条规则，factory 审查代理会驳回照搬旧缺陷的新代码。
+
 #### 图片质检：多余手、头身比例和修图复核
 
 在能看图的助手里附图，输入 `/00bot-audit image` 做 12 项综合检查。只查多余手、头身比例用 `/00bot-audit anatomy`，查接触和透视用 `physics`，查表格阅读方向用 `image-text`。修图后附上原图和新图，使用 `/00bot-audit image-compare`。出图前也可以要求生成防错约束，但不能据此判定成图合格。
@@ -126,6 +137,20 @@ bash install.sh
 # 显式运行指定阶段的复现 / 定向验证 / 回归检查
 00bot gate -C /path/to/your-project repair run .factgate/repairs/FIX-101.json --phase reproduction
 ```
+
+### 网页修复的截图与录屏证据（`00bot capture`）
+
+把能复现 Bug 的操作步骤写进采集计划（`.00bot/capture/` 下的 JSON 文件）。00bot 用无界面浏览器打开本地页面，每一步执行后截一张图，并录下整个过程。在有 Bug 的提交上运行一次（`baseline`，预期失败），在修复后的提交上再运行一次（`candidate`，预期通过）。
+
+```bash
+00bot capture preflight --plan .00bot/capture/login.json   # 返回 ready，或 blocked 及原因
+00bot capture run --plan .00bot/capture/login.json --phase baseline
+00bot capture run --plan .00bot/capture/login.json --phase candidate
+00bot capture compare --baseline <baseline 记录> --candidate <candidate 记录>
+00bot capture verify <记录>
+```
+
+只有同一份计划在一个干净提交上失败、在另一个干净提交上通过时，`compare` 才会给出 `reproduced-and-fixed`。截图和视频保存在 `ZEROBOT_HOME` 下。项目里的记录（`.factgate/captures/` 或 `.00bot/captures/`）只保存文件名、SHA-256 摘要和大小，`verify` 用来核对本地文件是否被改动。计划只能使用 `goto`、`fill`、`click`、`expectText` 等步骤，不能写脚本。默认只访问 `localhost`、`.localhost` 和 `.test` 主机，其他主机需要 `--allow-host`，其余请求会被拦截并计数。Playwright 为可选依赖：在项目中安装 `playwright` 或 `playwright-core`，或设置 `ZEROBOT_PLAYWRIGHT`。`capture run` 通过时退出码为 `0`，失败为 `1`，无法运行为 `2`，可直接作为 Repair Case 的复现命令。计划会随项目提交，请只使用测试数据。
 
 ### 3. 单职责机器人设计、巡检、导出与闭环自愈
 

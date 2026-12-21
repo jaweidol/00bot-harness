@@ -1,0 +1,31 @@
+{
+  "quality-analysis": [
+    "test_quality_scan.MetricTests.test_python_metrics_and_patterns",
+    "test_quality_scan.MetricTests.test_script_metrics_patterns_and_unparsable_gap",
+    "test_quality_scan.MetricTests.test_line_checks_follow_the_standard",
+    "test_quality_scan.InterfaceTests.test_cli_errors_and_mcp_tool",
+    "test_quality_scan.MetricTests.test_only_broad_or_bare_ignored_errors_count_as_swallowed",
+    "test_quality_scan.MetricTests.test_function_length_counts_every_line"
+  ],
+  "house-standard": [
+    "test_quality_scan.StandardTests.test_defaults_ignore_the_majority_style_of_legacy_code",
+    "test_quality_scan.StandardTests.test_declared_settings_win_and_name_their_source",
+    "test_quality_scan.MetricTests.test_line_checks_follow_the_standard"
+  ],
+  "new-code-gate": [
+    "test_quality_scan.NewCodeGateTests.test_clean_change_in_a_messy_project_passes_and_legacy_is_only_reported",
+    "test_quality_scan.NewCodeGateTests.test_copying_legacy_style_is_new_even_though_the_file_already_does_it",
+    "test_quality_scan.NewCodeGateTests.test_a_function_made_worse_is_worsened_and_a_new_breach_is_new",
+    "test_quality_scan.NewCodeGateTests.test_moved_or_renamed_functions_keep_their_legacy_status",
+    "test_quality_scan.NewCodeGateTests.test_untracked_files_are_entirely_new_and_unchanged_files_are_skipped"
+  ],
+  "legacy-inventory": [
+    "test_quality_scan.NewCodeGateTests.test_copying_legacy_style_is_new_even_though_the_file_already_does_it",
+    "test_quality_scan.NewCodeGateTests.test_clean_change_in_a_messy_project_passes_and_legacy_is_only_reported"
+  ],
+  "builder-standard": [
+    "test_quality_scan.BuilderRuleTests.test_autopilot_builders_get_the_new_code_standard",
+    "test_factory_review.FactoryReplyTests.test_builder_includes_only_prerequisites_and_appends_quoted_feedback",
+    "test_factory_review.FactoryReviewTests.test_review_covers_committed_changes_only_and_omits_sensitive_inputs"
+  ]
+}

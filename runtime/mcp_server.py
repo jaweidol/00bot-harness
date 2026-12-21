@@ -149,6 +149,40 @@ MCP_TOOLS: List[Dict[str, Any]] = [
         },
     },
     {
+        "name": "00bot_audit_quality",
+        "description": (
+            "Measure Python, JavaScript and TypeScript code quality against a "
+            "fixed standard from the project's declared settings or language "
+            "defaults, never from the style of legacy code. With diff_base, "
+            "findings are new, worsened or legacy; only new and worsened ones "
+            "should block a change. Read-only; no project code runs."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace": {"type": "string", "description": "Local project root"},
+                "target": {
+                    "type": "string",
+                    "description": "Workspace-relative source file or directory",
+                },
+                "diff_base": {
+                    "type": "string",
+                    "description": "Local Git ref; classify findings against it",
+                },
+                "max_files": {"type": "integer", "minimum": 1, "maximum": 200000},
+                "max_depth": {"type": "integer", "minimum": 0, "maximum": 100},
+                "timeout_seconds": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 300,
+                },
+                "top_n": {"type": "integer", "minimum": 1, "maximum": 500},
+            },
+            "required": ["workspace"],
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "00bot_audit_image",
         "description": (
             "Prepare a visual checklist or validate a human/vision review against image hashes. "
@@ -265,6 +299,25 @@ MCP_TOOLS: List[Dict[str, Any]] = [
 ]
 
 
+# Source scans share one argument contract: workspace, target, diff base and budgets.
+SCAN_TOOLS = {
+    "00bot_audit_bugs": audit_bridge.run_bug_scan,
+    "00bot_audit_quality": audit_bridge.run_quality_scan,
+}
+
+
+def _run_scan_tool(scan, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    return scan(
+        Path(arguments["workspace"]),
+        target=arguments.get("target", "."),
+        diff_base=arguments.get("diff_base"),
+        max_files=arguments.get("max_files", 200_000),
+        max_depth=arguments.get("max_depth", 12),
+        timeout_seconds=arguments.get("timeout_seconds", 15.0),
+        top_n=arguments.get("top_n", 15),
+    )
+
+
 def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     norm = name.replace("eggbot_", "00bot_")
     if norm == "00bot_design_bot":
@@ -301,12 +354,8 @@ def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if norm == "00bot_audit_router":
         ws = Path(arguments.get("workspace") or ".").resolve()
         return audit_bridge.build_audit_menu(ws)
-    if norm == "00bot_audit_bugs":
-        return audit_bridge.run_bug_scan(
-            Path(arguments["workspace"]), target=arguments.get("target", "."), diff_base=arguments.get("diff_base"),
-            max_files=arguments.get("max_files", 200_000), max_depth=arguments.get("max_depth", 12),
-            timeout_seconds=arguments.get("timeout_seconds", 15.0), top_n=arguments.get("top_n", 15),
-        )
+    if norm in SCAN_TOOLS:
+        return _run_scan_tool(SCAN_TOOLS[norm], arguments)
     if norm == "00bot_audit_image":
         return audit_bridge.run_image_audit(
             Path(arguments["workspace"]), target=arguments["target"], mode=arguments.get("mode", "image"),
