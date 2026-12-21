@@ -35,6 +35,7 @@ const BLOCKS = new Set([
   "TryStatement",
 ]);
 const CLASSES = new Set(["ClassDeclaration", "ClassExpression"]);
+const PROPERTY_TYPES = new Set(["ObjectProperty", "ClassProperty"]);
 const SKIPPED_KEYS = new Set([
   "loc",
   "leadingComments",
@@ -123,13 +124,6 @@ function patternOf(node, comments) {
   return isVar ? "js.var" : null;
 }
 
-// A function without its own name takes the variable's or property's name.
-function assignedFunction(node) {
-  if (node.type === "VariableDeclarator") return [node.init, node.id];
-  const property = ["ObjectProperty", "ClassProperty"].includes(node.type);
-  return property ? [node.value, node.key] : [null, null];
-}
-
 class Inspector {
   constructor(source, comments) {
     this.source = source;
@@ -175,9 +169,20 @@ class Inspector {
     return scope;
   }
 
+  // A function without its own name takes the variable's or property's name.
   rememberName(node) {
-    const [value, key] = assignedFunction(node);
-    if (value && FUNCTIONS.has(value.type)) this.names.set(value, keyName(key));
+    let value = null;
+    let key = null;
+    if (node.type === "VariableDeclarator") {
+      value = node.init;
+      key = node.id;
+    } else if (PROPERTY_TYPES.has(node.type)) {
+      value = node.value;
+      key = node.key;
+    }
+    if (value && FUNCTIONS.has(value.type)) {
+      this.names.set(value, keyName(key));
+    }
   }
 
   visit(program) {

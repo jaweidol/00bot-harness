@@ -90,9 +90,9 @@ def _int(value: Any, low: int, high: int, source: str) -> int:
     return value
 
 
-def _kebab_id(value: Any, source: str, example: str = "") -> str:
+def _kebab_id(value: Any, source: str) -> str:
     if not isinstance(value, str) or not ID.match(value):
-        raise CaptureRefused(f"{source}: expected kebab-case{example}")
+        raise CaptureRefused(f"{source}: expected kebab-case such as login-error")
     return value
 
 
@@ -161,7 +161,7 @@ def validate_plan(plan: Any, source: str) -> Dict[str, Any]:
     """Return the plan with defaults applied, or raise CaptureRefused naming the
     file and field."""
     _check_header(plan, source)
-    plan_id = _kebab_id(plan.get("id"), f"{source}.id", " such as login-error")
+    plan_id = _kebab_id(plan.get("id"), f"{source}.id")
     timeout = _int(
         plan.get("stepTimeoutMs", DEFAULT_STEP_TIMEOUT_MS),
         1000,
@@ -302,11 +302,17 @@ def _call_runner(spec: Dict[str, Any], cwd: Path, timeout_sec: float) -> RunnerR
         argv = _runner_argv()
     except FileNotFoundError:
         return None, "Node.js is not on PATH"
-    session = {"start_new_session": True} if os.name == "posix" else {}
-    pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE}
     try:
+        # Its own session lets a timeout kill the runner and its browser together.
+        # Python ignores start_new_session on Windows.
         proc = subprocess.Popen(
-            argv, cwd=str(cwd), stderr=subprocess.PIPE, shell=False, **pipes, **session
+            argv,
+            cwd=str(cwd),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            start_new_session=True,
         )
     except OSError as exc:
         name = exc.__class__.__name__
@@ -609,26 +615,31 @@ def verify(workspace: Path, record_ref: str) -> Dict[str, Any]:
 
 
 def _outcome_reasons(baseline: Dict[str, Any], candidate: Dict[str, Any]) -> List[str]:
-    checks = (
-        ("plan-changed", baseline.get("planDigest") != candidate.get("planDigest")),
-        ("blocked", "blocked" in (baseline.get("outcome"), candidate.get("outcome"))),
-        ("baseline-did-not-fail", baseline.get("outcome") != "fail"),
-        ("candidate-did-not-pass", candidate.get("outcome") != "pass"),
-    )
-    return [reason for reason, failed in checks if failed]
+    reasons = []
+    if baseline.get("planDigest") != candidate.get("planDigest"):
+        reasons.append("plan-changed")
+    if "blocked" in (baseline.get("outcome"), candidate.get("outcome")):
+        reasons.append("blocked")
+    if baseline.get("outcome") != "fail":
+        reasons.append("baseline-did-not-fail")
+    if candidate.get("outcome") != "pass":
+        reasons.append("candidate-did-not-pass")
+    return reasons
 
 
 def _revision_reasons(revisions: List[Dict[str, Any]]) -> List[str]:
     """Both runs need known, clean and different commits."""
+    reasons = []
     commits = [rev.get("commit") for rev in revisions]
-    known = all(commits)
-    dirty = any(rev.get("dirty") is not False for rev in revisions if rev.get("commit"))
-    checks = (
-        ("unknown-revision", not known),
-        ("dirty-revision", dirty),
-        ("same-revision", known and commits[0] == commits[1]),
-    )
-    return [reason for reason, failed in checks if failed]
+    if not all(commits):
+        reasons.append("unknown-revision")
+    for rev in revisions:
+        if rev.get("commit") and rev.get("dirty") is not False:
+            reasons.append("dirty-revision")
+            break
+    if all(commits) and commits[0] == commits[1]:
+        reasons.append("same-revision")
+    return reasons
 
 
 def compare(workspace: Path, baseline_ref: str, candidate_ref: str) -> Dict[str, Any]:

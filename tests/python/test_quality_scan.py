@@ -503,6 +503,9 @@ class BuilderRuleTests(IsolatedFleetTestCase):
         self.assertIn(
             "Do not copy inconsistent formatting", factgate_bridge.NEW_CODE_STANDARD
         )
+        self.assertIn("plainest code that works", factgate_bridge.NEW_CODE_STANDARD)
+        review = factgate_bridge.REVIEW_NEW_CODE_STANDARD
+        self.assertIn("more complicated than the task needs", review)
 
 
 if __name__ == "__main__":

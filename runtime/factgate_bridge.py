@@ -48,13 +48,14 @@ NEW_CODE_STANDARD = (
     "settings (.editorconfig, pyproject.toml, Prettier, ESLint), or to the "
     "language's standard style when none is declared. Do not copy inconsistent "
     "formatting or weak patterns from nearby legacy code, such as tab indentation, "
-    "var, swallowed exceptions or over-long functions. Leave unrelated legacy code "
-    "unchanged."
+    "var, swallowed exceptions or over-long functions. Write the plainest code that "
+    "works: no clever tricks, needless abstractions or speculative options. Leave "
+    "unrelated legacy code unchanged."
 )
 REVIEW_NEW_CODE_STANDARD = (
     "Reject new or changed code that copies legacy defects or formatting instead "
-    "of the declared or language-standard style. Do not ask the change to fix "
-    "unrelated legacy code."
+    "of the declared or language-standard style, or that is more complicated than "
+    "the task needs. Do not ask the change to fix unrelated legacy code."
 )
 
 

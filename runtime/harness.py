@@ -34,6 +34,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import audit_bridge
 import autopilot_state
+import capture
 import cli_ux
 import exporters
 import factgate_bridge
@@ -1440,50 +1441,47 @@ def _add_capture_parser(sub: argparse._SubParsersAction) -> None:
     )
 
 
-def _capture_preflight(capture, workspace: Path, args: argparse.Namespace):
-    res = capture.preflight(workspace, args.plan, args.allow_host)
-    return res, 0 if res["ready"] else 2
-
-
-def _capture_run(capture, workspace: Path, args: argparse.Namespace):
+def _capture_run(workspace: Path, args: argparse.Namespace) -> Tuple[dict, int]:
     if not args.plan:
         raise ValueError("capture run requires --plan")
     try:
         res = capture.run_capture(workspace, args.plan, args.phase, args.allow_host)
     except capture.CaptureRefused as exc:
         return {"kind": "00bot-capture", "outcome": "refused", "reason": str(exc)}, 2
-    return res, {"pass": 0, "fail": 1}.get(res["outcome"], 2)
+    if res["outcome"] == "pass":
+        return res, 0
+    if res["outcome"] == "fail":
+        return res, 1
+    return res, 2
 
 
-def _capture_verify(capture, workspace: Path, args: argparse.Namespace):
+def _capture_verify(workspace: Path, args: argparse.Namespace) -> Tuple[dict, int]:
     if not args.record:
         raise ValueError("capture verify requires a record path")
     res = capture.verify(workspace, args.record)
     return res, 0 if res["ok"] else 1
 
 
-def _capture_compare(capture, workspace: Path, args: argparse.Namespace):
+def _capture_compare(workspace: Path, args: argparse.Namespace) -> Tuple[dict, int]:
     if not (args.baseline and args.candidate):
         raise ValueError("capture compare requires --baseline and --candidate records")
     res = capture.compare(workspace, args.baseline, args.candidate)
     return res, 0 if res["verdict"] == "reproduced-and-fixed" else 1
 
 
-CAPTURE_ACTIONS = {
-    "preflight": _capture_preflight,
-    "run": _capture_run,
-    "verify": _capture_verify,
-    "compare": _capture_compare,
-}
-
-
 def _run_capture(args: argparse.Namespace, emit) -> int:
     """Exit codes: run 0 pass, 1 fail, 2 blocked or refused; preflight 0 ready,
     2 blocked; verify 0 ok, 1 mismatch; compare 0 qualified, 1 not qualified."""
-    import capture
-
     workspace = Path(args.workspace).resolve()
-    res, code = CAPTURE_ACTIONS[args.action](capture, workspace, args)
+    if args.action == "preflight":
+        res = capture.preflight(workspace, args.plan, args.allow_host)
+        code = 0 if res["ready"] else 2
+    elif args.action == "run":
+        res, code = _capture_run(workspace, args)
+    elif args.action == "verify":
+        res, code = _capture_verify(workspace, args)
+    else:
+        res, code = _capture_compare(workspace, args)
     emit(res)
     return code
 

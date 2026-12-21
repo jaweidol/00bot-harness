@@ -101,7 +101,7 @@ bash install.sh
 
 `audit quality` 统计 Python、JavaScript 和 TypeScript 函数的长度、圈复杂度、嵌套深度和参数个数，并标出吞掉异常、裸 `except`、可变默认参数、`var`、`any`、调试语句，以及 Tab 缩进、行尾空格、CRLF 和超长行。新代码只按一套标准检查：项目声明的配置（`.editorconfig`、`pyproject.toml` 里的 `[tool.ruff]` 或 `[tool.black]`、Prettier），没有声明时使用该语言的通用规范。旧代码里“多数人怎么写”永远不会成为标准，所以项目再乱也不会拉低新代码的要求。如果项目有意采用不同写法，请把它写进配置，例如在 `.editorconfig` 里设置 `max_line_length = 120`。
 
-加 `--diff-base` 后，每条问题分为 `new`（新增行，或新出现、新超标的函数）、`worsened`（原本就超标的函数变得更差）和 `legacy`（旧问题）。`--fail-on-findings` 只在出现 new 或 worsened 时退出 `1`，旧问题只报告、不阻断。报告里的 `inventory` 会列出改动文件中混用的旧写法，并写明新代码实际遵循的标准。Autopilot 和 factory 的开发代理也会收到同一条规则，factory 审查代理会驳回照搬旧缺陷的新代码。
+加 `--diff-base` 后，每条问题分为 `new`（新增行，或新出现、新超标的函数）、`worsened`（原本就超标的函数变得更差）和 `legacy`（旧问题）。`--fail-on-findings` 只在出现 new 或 worsened 时退出 `1`，旧问题只报告、不阻断。报告里的 `inventory` 会列出改动文件中混用的旧写法，并写明新代码实际遵循的标准。Autopilot 和 factory 的开发代理也会收到同一条规则，并被要求用最朴素、能解决问题的写法，不炫技。factory 审查代理会驳回照搬旧缺陷、或比任务所需更复杂的新代码。
 
 #### 图片质检：多余手、头身比例和修图复核
 

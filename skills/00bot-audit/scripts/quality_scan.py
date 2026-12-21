@@ -385,7 +385,12 @@ def _param_count(args: ast.arguments, is_method: bool) -> int:
     params = [*args.posonlyargs, *args.args, *args.kwonlyargs]
     if is_method and params and params[0].arg in ("self", "cls"):
         params = params[1:]
-    return len(params) + (args.vararg is not None) + (args.kwarg is not None)
+    count = len(params)
+    if args.vararg:
+        count += 1
+    if args.kwarg:
+        count += 1
+    return count
 
 
 def _branch_weight(node) -> int:
@@ -578,19 +583,32 @@ def line_findings(
     return found
 
 
+def _indent_kind(line: str, indent: str) -> Optional[str]:
+    if not line.strip() or not indent:
+        return None
+    if indent.startswith("\t"):
+        return "tabIndentLines"
+    return "spaceIndentLines"
+
+
 def inventory(text: str, patterns: List[Tuple[str, int]]) -> Dict[str, int]:
     """Count the habits mixed in one file: endings, indentation and trailing spaces."""
     counts: Counter = Counter()
     for raw in text.split("\n"):
         line, crlf, indent = _split_line(raw)
-        if crlf or raw:
-            counts["crlfLines" if crlf else "lfLines"] += 1
-        if line.strip() and indent:
-            tabs = indent.startswith("\t")
-            counts["tabIndentLines" if tabs else "spaceIndentLines"] += 1
-        counts["trailingSpaceLines"] += _has_trailing_space(line)
-    counts["varDeclarations"] = sum(rule == "js.var" for rule, _ in patterns)
-    return {key: value for key, value in counts.items() if value}
+        if crlf:
+            counts["crlfLines"] += 1
+        elif raw:
+            counts["lfLines"] += 1
+        kind = _indent_kind(line, indent)
+        if kind:
+            counts[kind] += 1
+        if _has_trailing_space(line):
+            counts["trailingSpaceLines"] += 1
+    var_count = len([rule for rule, _ in patterns if rule == "js.var"])
+    if var_count:
+        counts["varDeclarations"] = var_count
+    return dict(counts)
 
 
 # ---------------------------------------------------------------------------
@@ -710,14 +728,15 @@ class QualityOptions:
     top_n: int = 15
 
     def __post_init__(self) -> None:
-        checks = (
-            _bounded_int(self.max_files, 1, 200_000),
-            _bounded_int(self.max_depth, 0, 100),
-            _bounded_int(self.top_n, 1, 500),
-            type(self.timeout_seconds) in (int, float)
-            and 0 < self.timeout_seconds <= 300,
+        timeout = self.timeout_seconds
+        timeout_ok = type(timeout) in (int, float) and 0 < timeout <= 300
+        valid = (
+            _bounded_int(self.max_files, 1, 200_000)
+            and _bounded_int(self.max_depth, 0, 100)
+            and _bounded_int(self.top_n, 1, 500)
+            and timeout_ok
         )
-        if not all(checks):
+        if not valid:
             raise ValueError(
                 "Expected max-files 1..200000, max-depth 0..100, "
                 "top 1..500 and timeout (0, 300]"
