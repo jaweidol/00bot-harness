@@ -9,8 +9,9 @@ const SUGGESTIONS = {
   "console-error": "Reproduce in DevTools and inspect the first console error.",
   "page-error": "Check the first uncaught exception and its stack in DevTools.",
   "http-error": "Check the failing route or fixture in the Network panel.",
-  "request-failed": "Check local server logs and cancelled requests.",
+  "request-failed": "Check server logs and cancelled requests.",
   "pixel-change": "Compare screenshots and rule out dynamic content.",
+  "uniform-screen": "Check for a blank, loading or protected screen.",
 };
 
 function addFinding(view, rule, message) {
@@ -22,7 +23,8 @@ function addFinding(view, rule, message) {
 
 function permitted(url, origin) {
   const parsed = new URL(url);
-  return parsed.origin === origin && !parsed.username && !parsed.password;
+  return ["http:", "https:"].includes(parsed.protocol) &&
+    parsed.origin === origin && !parsed.username && !parsed.password;
 }
 
 async function restrictRequests(context, spec, view) {
@@ -163,43 +165,55 @@ async function inspectNames(context, page, view) {
   }
 }
 
-async function comparePixels({ before, after, width, height }) {
+async function measurePixels({ before, after, width, height, format }) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   async function pixels(source) {
     const image = new Image();
-    image.src = `data:image/png;base64,${source}`;
+    image.src = `data:image/${format};base64,${source}`;
     await image.decode();
     if (image.width !== width || image.height !== height) {
       throw new Error("Screenshot dimensions changed");
     }
+    context.clearRect(0, 0, width, height);
     context.drawImage(image, 0, 0);
     const rgba = context.getImageData(0, 0, width, height).data;
     return new Uint32Array(rgba.buffer);
   }
-  const original = await pixels(before);
   const current = await pixels(after);
+  const margin = Math.floor(height / 10) * width;
+  const uniform = current.subarray(margin, current.length - margin)
+    .every(value => value === current[margin]);
+  if (!before) return { uniform };
+  const original = await pixels(before);
   let changed = 0;
   for (let index = 0; index < original.length; index++) {
     if (original[index] !== current[index]) changed++;
   }
-  return changed;
+  return { uniform, changed };
 }
 
 async function compareScreenshot(browser, spec, view, screenshot) {
   const blank = await browser.newPage();
   try {
-    const path = join(spec.baselineDir, view.screenshot);
-    view.changedPixels = await blank.evaluate(comparePixels, {
-      before: await readFile(path, "base64"),
+    const before = spec.baselineDir &&
+      await readFile(join(spec.baselineDir, view.screenshot), "base64");
+    const extension = view.screenshot.split(".").pop();
+    const result = await blank.evaluate(measurePixels, {
+      before,
       after: screenshot.toString("base64"),
       width: view.width,
       height: view.height,
+      format: extension === "jpg" ? "jpeg" : extension,
     });
-    if (view.changedPixels) {
-      const message = `${view.changedPixels} pixels differ from the baseline`;
+    if (spec.screen && result.uniform) {
+      addFinding(view, "uniform-screen", "The central 80% has just one color");
+    }
+    if (before) view.changedPixels = result.changed;
+    if (result.changed) {
+      const message = `${result.changed} pixels differ from the baseline`;
       addFinding(view, "pixel-change", message);
     }
   } finally {
@@ -207,7 +221,19 @@ async function compareScreenshot(browser, spec, view, screenshot) {
   }
 }
 
-async function inspectViewport(browser, spec, viewport) {
+async function inspectScreen(browser, spec) {
+  const view = { ...spec.screen, total: 0, findings: [], limit: spec.top };
+  try {
+    const frame = await readFile(join(spec.outDir, view.screenshot));
+    await compareScreenshot(browser, spec, view, frame);
+  } catch {
+    view.error = "Cannot decode the screen or match its size to the baseline.";
+  }
+  delete view.limit;
+  return view;
+}
+
+async function inspectViewport(browser, spec, viewport, devices) {
   const view = {
     ...viewport, total: 0, findings: [], blockedRequests: 0, limit: spec.top,
   };
@@ -216,6 +242,7 @@ async function inspectViewport(browser, spec, viewport) {
     viewport: { width: view.width, height: view.height },
     isMobile: mobile,
     hasTouch: mobile,
+    userAgent: mobile ? devices?.["Pixel 7"]?.userAgent : undefined,
     serviceWorkers: "block",
     acceptDownloads: false,
   });
@@ -224,7 +251,7 @@ async function inspectViewport(browser, spec, viewport) {
     await restrictRequests(context, spec, view);
     const page = await context.newPage();
     watchErrors(page, view);
-    failure = "Start the local frontend and use its final URL (no redirects).";
+    failure = "Check connectivity and use the final URL (no redirects).";
     await page.goto(spec.url, { waitUntil: "load", timeout: spec.timeoutMs });
     try {
       await page.waitForLoadState("networkidle", { timeout: 1500 });
@@ -258,10 +285,12 @@ export async function auditUi(spec, loaded) {
     const reason = "Install Playwright with 00bot or set ZEROBOT_PLAYWRIGHT.";
     return { blocked: true, reason };
   }
-  const target = new URL(spec.url);
-  const host = target.hostname.replace(/^\[|\]$/g, "");
-  if (host !== spec.host || !permitted(spec.url, target.origin)) {
-    return { blocked: true, reason: "Ambiguous local page URL" };
+  if (!spec.screen) {
+    const target = new URL(spec.url);
+    const host = target.hostname.replace(/^\[|\]$/g, "");
+    if (host !== spec.host || !permitted(spec.url, target.origin)) {
+      return { blocked: true, reason: "Ambiguous page URL" };
+    }
   }
   let browser;
   try {
@@ -278,9 +307,15 @@ export async function auditUi(spec, loaded) {
       playwright: loaded.version,
       browser: `chromium ${browser.version()}`,
     };
+    if (spec.screen) {
+      return { tool, viewports: [await inspectScreen(browser, spec)] };
+    }
     const viewports = [];
     for (const viewport of spec.viewports) {
-      viewports.push(await inspectViewport(browser, spec, viewport));
+      const view = await inspectViewport(
+        browser, spec, viewport, loaded.module.devices,
+      );
+      viewports.push(view);
     }
     return { tool, viewports };
   } finally {

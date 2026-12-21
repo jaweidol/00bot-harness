@@ -1490,7 +1490,8 @@ def _run_capture(args: argparse.Namespace, emit) -> int:
 def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
     p_audit = sub.add_parser(
         "audit",
-        help="Run bug discovery, local page, code quality, visual review, "
+        help="Run bug discovery, web, mini program and app UI, "
+        "code quality, visual review, "
         "governance, artifact or tone audits",
     )
     p_audit.add_argument(
@@ -1510,12 +1511,10 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
         help="Default: menu. Image modes prepare or validate a visual review, "
         "not model inference",
     )
-    p_audit.add_argument("url", nargs="?", help="UI: e.g. http://localhost:3000")
     p_audit.add_argument(
-        "--workspace",
-        default=".",
-        help="Target project workspace directory (default: .)",
+        "url", nargs="?", help="UI: final HTTP(S) URL, e.g. http://localhost:3000",
     )
+    _add_ui_options(p_audit)
     p_audit.add_argument(
         "--target",
         default=".",
@@ -1544,6 +1543,55 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
     )
     _add_audit_scan_options(p_audit)
     return p_audit
+
+
+def _add_ui_options(parser: argparse.ArgumentParser) -> None:
+    roots = parser.add_mutually_exclusive_group()
+    roots.add_argument(
+        "--workspace", default=".", help="Target workspace directory (default: .)",
+    )
+    roots.add_argument(
+        "--project", metavar="DIR", help="UI: mini program project root instead of URL",
+    )
+    group = parser.add_argument_group("audit ui")
+    group.add_argument(
+        "--viewport", choices=("both", "desktop", "mobile"),
+        help="Web viewports (default: both)",
+    )
+    group.add_argument(
+        "--allow-host", metavar="HOST",
+        help="Confirm the exact host or IP once; omit scheme, port and path",
+    )
+    group.add_argument(
+        "--app", choices=ui_audit.PLATFORMS,
+        help="Native app in the foreground on the specified device or simulator",
+    )
+    group.add_argument(
+        "--source", choices=ui_audit.SOURCES,
+        help="Mini program (default: DevTools simulator); file also works with --app",
+    )
+    group.add_argument(
+        "--device", metavar="ID", help="Exact Android serial or iOS UDID; "
+        "capture the current screen",
+    )
+    group.add_argument(
+        "--package", metavar="NAME", help="Require this foreground Android package",
+    )
+    group.add_argument(
+        "--window-id", metavar="ID", help="Window number or HWND; "
+        "macOS can pick interactively",
+    )
+
+
+def _has_screen_options(args: argparse.Namespace) -> bool:
+    fields = (args.project, args.app, args.source, args.device,
+              args.window_id, args.package)
+    return any(value is not None for value in fields)
+
+
+def _has_ui_options(args: argparse.Namespace) -> bool:
+    fields = (args.url, args.baseline, args.allow_host, args.viewport)
+    return _has_screen_options(args) or any(value is not None for value in fields)
 
 
 def _add_audit_scan_options(p_audit: argparse.ArgumentParser) -> None:
@@ -1604,24 +1652,46 @@ def _audit_option_error(args: argparse.Namespace) -> Optional[str]:
     return None
 
 
+def _screen_report(args: argparse.Namespace) -> dict:
+    from ui_surfaces import Screen
+
+    if bool(args.project) == bool(args.app) or args.project == "":
+        raise ValueError("Select either --project DIR or --app PLATFORM")
+    if args.url is not None or args.allow_host is not None or args.viewport is not None:
+        raise ValueError("A URL, --allow-host and --viewport are for web pages only")
+    screen = Screen(
+        source=args.source or args.app or "devtools", device=args.device,
+        window_id=args.window_id, target=args.target,
+        app=args.app, package=args.package,
+    )
+    root = Path(args.project or args.workspace).expanduser()
+    return ui_audit.run(root, screen, args.timeout, args.top, args.baseline)
+
+
 def _ui_report(args: argparse.Namespace) -> dict:
     if any((args.before is not None, args.review_stdin, args.artifact_dir,
-            args.compare_json, args.enqueue, args.diff_base is not None,
-            args.target != ".")):
-        raise ValueError("Pass a URL after audit ui, without other audit options")
+            args.compare_json, args.enqueue, args.diff_base is not None)):
+        raise ValueError("Use a URL, --project or --app without other audit modes")
+    if _has_screen_options(args):
+        return _screen_report(args)
+    if args.target != ".":
+        raise ValueError("UI: --target requires --source file with --project or --app")
     if args.url is None:
-        if args.baseline is not None or args.fail_on_findings:
+        if _has_ui_options(args) or args.fail_on_findings:
             raise ValueError(ui_audit.USAGE)
         return {"kind": ui_audit.KIND, "outcome": "usage", "usage": ui_audit.USAGE}
-    return ui_audit.run(
-        Path(args.workspace), args.url, args.timeout, args.top, args.baseline
+    page = ui_audit.WebPage(
+        args.url, viewport=args.viewport or "both", allow_host=args.allow_host,
+        interactive=not args.json,
     )
+    root = Path(args.workspace).expanduser()
+    return ui_audit.run(root, page, args.timeout, args.top, args.baseline)
 
 
 def _run_audit_ui(args: argparse.Namespace, emit) -> int:
     try:
         result = _ui_report(args)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:
         reason = "Check workspace access and permissions on ZEROBOT_HOME"
         error = str(exc) if isinstance(exc, ValueError) else reason
         result = dict(kind=ui_audit.KIND, ok=False, outcome="refused", error=error)
@@ -2219,8 +2289,8 @@ def _main(argv: List[str]) -> int:
     if args.cmd == "audit":
         if args.action == "ui":
             return _run_audit_ui(args, emit)
-        if args.url is not None or args.baseline is not None:
-            p_audit.error("a page URL and --baseline require audit ui")
+        if _has_ui_options(args):
+            p_audit.error("URL, baseline, host and screen options require audit ui")
         if args.action in audit_bridge.IMAGE_AUDITS:
             return _run_audit_image(args, emit)
         if args.before is not None or args.review_stdin:

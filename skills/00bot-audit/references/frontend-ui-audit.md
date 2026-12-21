@@ -4,7 +4,12 @@
 
 ## 1. 权限边界、外部输入隔离与验证策略
 
-`/00bot-audit ui` 是聊天审查入口。仅当用户授权检查已运行的本地测试页，且确认读取页面安全时，才用 `00bot audit ui <URL> --json` 采样桌面和手机视口。将 `<URL>` 替换为用户指定的页面地址，不猜端口、不启动目标代码、不提交表单。截图与报告留在仓库外的 `ZEROBOT_HOME`，不要上传。`blocked`、`partial`、被拦截的请求和仍在加载的内容都是检查范围限制。中心点被遮挡、无障碍名称缺失、像素变化均是复核线索，不等于已确认缺陷。无运行条件时只审源码。
+`/00bot-audit ui` 是聊天审查入口。只采样用户明确授权且已打开的测试页面，不猜端口、不启动目标代码、不提交表单。截图与报告留在仓库外的 `ZEROBOT_HOME`，不要上传。无运行条件时只审源码。
+
+- 网页：`00bot audit ui <URL> --json` 默认检查电脑和移动端，可用 `--viewport desktop` 或 `--viewport mobile` 单独检查。非本地地址须先确认用户有测试权限，再用 `--allow-host <精确主机名或IP>`，仅检查同源的最终地址。被拦截的请求及仍在加载的内容都是范围限制。
+- 小程序：`00bot audit ui --project <项目根目录>` 采集已打开的开发工具模拟器。用 `--source desktop` 选择已授权的指定窗口，或用 `--source android|ios --device <ID>` 选择已授权设备。
+- 原生 App：`00bot audit ui --app android|ios|ios-simulator --device <ID>` 只截取当前屏幕。确认设备、前台应用、版本与页面，不默认选第一台设备，不将设备标识写入报告。已有截图可改用 `--source file --target <项目内相对路径>`，不传设备标识。
+- 证据边界：`blocked`、`partial` 不是通过。纯色、像素变化、中心点被遮挡、无障碍名称缺失均需复核。小程序和 App 的 `needs-review` 仅有截图，须目视检查；不推断点击有效、网络正常或真机验收通过。交互验证另按 `/00bot-diagnose device` 授权。
 
 <permission_gate>
 - **严格只读（`Mode R`）**：禁止修改任何组件、模板、样式、配置或设计文档（确保现状基线评估与后续按页改造解耦，避免未确认的视觉或文档变更污染工作区）。若项目尚无规范文档且用户希望直接建立 `PRODUCT.md` / `DESIGN.json` / `DESIGN.md`，在报告末尾提示通过 `SKILL.md` 路由启动 `/00bot-audit design-docs`（`Mode W-Doc` 专项），本轮不直接写入文件。

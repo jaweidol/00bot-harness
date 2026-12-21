@@ -100,13 +100,20 @@ def _dimensions(suffix: str, data: bytes) -> tuple[int, int]:
     raise ValueError("Unrecognized or incomplete image header; check the image format and extension")
 
 
-def _describe(root: Path, target: str) -> dict:
+def read_frame(root: Path, target: str) -> tuple[bytes, int, int]:
     relative, data = _read_image(root, target)
     width, height = _dimensions(relative.suffix.lower(), data)
     if not width or not height:
         raise ValueError("Invalid image dimensions")
-    return {"path": relative.as_posix(), "width": width, "height": height, "bytes": len(data),
-            "sha256": hashlib.sha256(data).hexdigest()}
+    return data, width, height
+
+
+def _describe(root: Path, target: str) -> dict:
+    data, width, height = read_frame(root, target)
+    return {
+        "path": Path(target).as_posix(), "width": width, "height": height,
+        "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+    }
 
 
 def read_review(stream) -> dict:

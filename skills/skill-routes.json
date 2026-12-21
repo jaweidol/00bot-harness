@@ -63,6 +63,9 @@
         "check responsive layout",
         "前端体检",
         "页面体检",
+        "小程序界面体检",
+        "App 界面体检",
+        "跨平台界面体检",
         "检查移动端适配",
         "检查页面移动端适配",
         "database audit",
@@ -160,7 +163,8 @@
           "aliases": ["ui", "ux", "frontend", "design tokens", "界面", "前端", "页面体检", "移动端适配"],
           "triggers": [
             "visual hierarchy", "responsive layout", "style coupling", "视觉层级", "响应式",
-            "前端体检", "页面体检", "移动端适配", "布局溢出", "按钮遮挡"
+            "前端体检", "页面体检", "移动端适配", "布局溢出", "按钮遮挡",
+            "小程序界面体检", "App 界面体检", "跨平台界面体检"
           ],
           "references": ["skills/00bot-audit/references/frontend-ui-audit.md"],
           "mode": "read-only",

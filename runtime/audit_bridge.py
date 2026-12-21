@@ -69,7 +69,7 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "subcommand": "ui",
         "command": "/00bot-audit ui",
         "mode": "Mode R",
-        "domain": "Frontend review; CLI: 00bot audit ui http://localhost:3000",
+        "domain": "Frontend review; CLI: 00bot audit ui URL | --project DIR | --app OS",
         "reference": "skills/00bot-audit/references/frontend-ui-audit.md",
     },
     {
@@ -332,6 +332,12 @@ def run_image_audit(
     if review_stream is not None:
         review = mod.read_review(review_stream)
     return mod.audit(workspace, target=target, mode=mode, before=before, review=review)
+
+
+def read_ui_frame(workspace: Path, target: str) -> tuple[bytes, int, int]:
+    script = AUDIT_SKILL_DIR / "scripts" / "image_audit.py"
+    mod = _load_script_module("zerobot_audit_image", script)
+    return mod.read_frame(workspace, target)
 
 
 def run_tone_report(

@@ -32,6 +32,8 @@ Quick start:
   00bot factory --workspace . --goal "..."       plan, build in parallel, verify and review
   00bot audit bugs --workspace .                 find new bug candidates without running project code
   00bot audit ui http://localhost:3000           check desktop and mobile
+  00bot audit ui --project ./mini                check the DevTools simulator
+  00bot audit ui --app android --device SERIAL   check the current app screen
   00bot audit quality --diff-base main           hold new code to the standard
   00bot audit anatomy --target scene.png --json  prepare a visual review of hands and proportions
   00bot skills route --task "audit security"     choose one bounded Skill without loading all bodies

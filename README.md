@@ -9,7 +9,7 @@
 `00bot-harness` is an engineering toolkit for Antigravity, Claude Code, Codex, and Cursor. Pick the workflow that fits your task:
 
 1. **Code and performance reviews (`00bot-audit`)**: Look for bugs, access control gaps, slow SQL, deadlocks, bottlenecks and missing tests without changing source files.
-2. **[Frontend checks](#frontend-checks) and interaction regression tests (`00bot audit ui` / `00bot capture`)**: Compare desktop and mobile screenshots, check for overflow, covered controls, console errors and failed requests, then record a scripted interaction with assertions when needed.
+2. **[Cross-platform UI checks](#frontend-checks) and interaction regression tests (`00bot audit ui` / `00bot capture`)**: Check desktop and mobile web layouts and requests, inspect WeChat mini program and native iOS/Android screens, and compare screenshots. Use `capture` for scripted web interactions and assertions.
 3. **Request, video and device diagnosis (`00bot-diagnose`)**: Trace failing requests, reconstruct a bug from a recording or check it on an Android or iOS device.
 4. **Bug repair and delivery gates (`00bot gate`)**: Check reproduction, fix and regression evidence. Keep source, acceptance and release facts separate.
 5. **Requirements and design (`00bot-spec`)**: Explore the scope of a change and document the proposal and tasks in OpenSpec.
@@ -96,19 +96,41 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 
 ### Frontend checks
 
-Start your own local frontend and substitute its port. No plan file is needed:
+**Web:** Supply the final HTTP(S) URL you are authorized to test. Both viewports run by default. Quote URLs containing `&`. Replace the `.invalid` placeholder with the actual hostname or IP.
 
 ```sh
 00bot audit ui                                      # usage only, no port guessing
 00bot audit ui http://localhost:3000                 # desktop and mobile
+00bot audit ui 'https://shop.invalid/' --viewport mobile
+00bot audit ui 'https://shop.invalid/' --allow-host shop.invalid --viewport desktop --json
 00bot audit ui http://localhost:3000 --json --fail-on-findings
 00bot audit ui http://localhost:3000 --baseline RUN_ID  # use a previous runId
 ```
 
 - **Checks:** Chromium samples the page at 1440×900 and 390×844. Look for horizontal overflow, covered control centers, missing accessible names, console errors, uncaught exceptions and failed requests. The report includes suggestions and load and first contentful paint timings for this run, not a Lighthouse score, full accessibility certification or real-device test.
-- **Output:** Find two PNGs and `report.json` under `$ZEROBOT_HOME/projects/<key>/ui-audits/<runId>/` (default root `~/.00bot`), not in the project. `--baseline` counts changed pixels against an earlier run in this workspace. Clocks and animations can change pixels too. Use `00bot capture` for interaction assertions and fix evidence.
-- **Scope:** Use only trusted test pages on loopback, `.localhost` or `.test` hosts. Supply the final URL. Page scripts run; only same-origin GET/HEAD requests are allowed. Redirect responses, other origins, write requests and WebSockets are blocked and counted separately. This can change the page. Screenshots can contain visible data; use fixtures only.
-- **Setup and exit codes:** In the 00bot checkout run `pnpm install --frozen-lockfile` and `pnpm exec playwright-core install chromium`, or point `ZEROBOT_PLAYWRIGHT` at a trusted Playwright installation. A completed scan exits `0`, or `1` with findings and `--fail-on-findings`. Invalid input, a missing browser or an incomplete viewport pair exits `2`. For source review without a running page, use `/00bot-audit ui` in chat.
+- **Host approval:** Except for `localhost`, `127.0.0.1`, `::1`, `.localhost` and `.test`, confirm a LAN or public IP or domain with `y` in an interactive terminal or supply the exact `--allow-host` name or IP (no scheme, port or path). JSON and unattended runs require the flag. Approval is never saved and wildcards are not supported.
+- **Scope:** Page scripts run. Only same-origin GET/HEAD requests are allowed. Redirect responses, other origins, writes and WebSockets are blocked. Pages relying on third-party assets or login state may look incomplete. Use the final URL without credentials.
+
+**WeChat mini programs and native apps:** First open the intended test screen. Choose one source. No automatic login, navigation, helper installation or business action. `--project` selects the mini program root; native apps do not need a mini program project.
+
+```sh
+00bot audit ui --project ./mini                         # WeChat DevTools simulator
+00bot audit ui --project ./mini --source desktop        # select the mini program window on macOS
+00bot audit ui --project ./mini --source android --device SERIAL
+00bot audit ui --project ./mini --source ios --device UDID
+00bot audit ui --app android --device SERIAL            # Android phone or emulator
+00bot audit ui --app ios --device UDID                   # attached iPhone
+00bot audit ui --app ios-simulator --device UDID         # booted Xcode simulator
+00bot audit ui --app ios --source file --target shots/home.png
+00bot audit ui --project ./mini --source file --target shots/home.png --baseline RUN_ID
+```
+
+- **DevTools:** Authorize the local `wechatide` CLI and open the project with `project.config.json`. Both `--source devtools` (default) and `--source simulator` capture its current simulator view. Other mini program sources also accept a root containing `app.json`.
+- **Desktop WeChat:** macOS needs Screen Recording permission. Pick a window or pass `--window-id NUMBER`. Windows requires a decimal `--window-id HWND` and Pillow with `ImageGrab.grab(window=...)` support. There is no automatic full-desktop fallback.
+- **Devices:** Use an exact serial from `adb devices`. Android mini programs must be in the foreground. For Android apps, `--package NAME` checks the foreground package. An unlocked, trusted iPhone needs a working `idevicescreenshot` service (`idevice_id -l` lists UDIDs). For the iOS simulator use a UDID from `xcrun simctl list devices booted`. Device images include the current screen. Hide notifications and check the selected page and build yourself; the project path does not prove what is on the device. To import a PNG, JPEG or WebP instead, use `--source file --target RELATIVE_PATH` inside the selected root.
+- **Screen checks:** Detect a single color in the central 80% of the image height. `--baseline RUN_ID` compares pixels with the same workspace, source, file format and dimensions. Solid colors and pixel changes need inspection. `needs-review` is not a pass for controls, DOM, networking or interactions.
+
+**Shared setup:** Screenshots and `report.json` stay under `$ZEROBOT_HOME/projects/<key>/ui-audits/<runId>/` (default root `~/.00bot`). Web and app checks also work from a non-repository home directory. Use `--workspace` to select a different workspace. Keep audit storage outside project trees. All modes use Chromium: run `pnpm install --frozen-lockfile` and `pnpm exec playwright-core install chromium` in the 00bot checkout or set `ZEROBOT_PLAYWRIGHT` to a trusted installation. A completed scan exits `0`, or `1` with findings and `--fail-on-findings`. Invalid input, unavailable tools or incomplete capture exits `2`. For source review only use `/00bot-audit ui` in chat.
 
 ### Find bugs without a prior report
 

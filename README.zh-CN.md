@@ -9,7 +9,7 @@
 `00bot-harness` 是一套研发工具箱，兼容 Antigravity、Claude Code、Codex 和 Cursor。按你要解决的问题选择入口：
 
 1. **代码审计与性能排查（`00bot-audit`）**：只读查找 Bug、权限问题、慢 SQL、事务死锁、性能瓶颈和测试缺口。
-2. **[前端页面体检与交互回归](#前端页面体检)（`00bot audit ui` / `00bot capture`）**：对比桌面和手机截图，查布局溢出、控件遮挡、控制台报错和请求失败。需要复现交互时，按步骤录屏并验证断言。
+2. **[跨平台界面体检与交互回归](#前端页面体检)（`00bot audit ui` / `00bot capture`）**：查电脑和手机网页的布局、控件和请求；检查微信小程序、iOS 和 Android 当前画面，比较截图。网页交互可另用 `capture` 录屏和验证断言。
 3. **接口、录屏与真机诊断（`00bot-diagnose`）**：定位请求在哪一步失败，从录屏还原操作顺序，在 Android 或 iOS 真机上复核。
 4. **缺陷修复与发版门禁（`00bot gate`）**：核对复现、修复和回归记录，分别验证代码提交、验收与上线证据。
 5. **需求分析与技术方案（`00bot-spec`）**：评估改动范围，用 OpenSpec 记录方案和任务。
@@ -70,19 +70,41 @@ bash install.sh
 
 ### 前端页面体检
 
-先启动自己的前端开发服务。把下面的端口换成实际端口，不需要写 JSON 计划：
+**网页**：直接传你有权测试的 HTTP(S) 最终地址。默认同时检查电脑和手机，也可只选一端。用引号包住含 `&` 的地址。示例中的 `.invalid` 是占位域名，请换成实际域名或 IP。
 
 ```sh
 00bot audit ui                                      # 只看用法，不猜端口
 00bot audit ui http://localhost:3000                 # 检查桌面和手机首屏
+00bot audit ui 'https://shop.invalid/' --viewport mobile
+00bot audit ui 'https://shop.invalid/' --allow-host shop.invalid --viewport desktop --json
 00bot audit ui http://localhost:3000 --json --fail-on-findings
 00bot audit ui http://localhost:3000 --baseline RUN_ID  # 替换成上次输出的 runId
 ```
 
 - **检查什么**：Chromium 分别打开 1440×900 和 390×844 视口，检查横向溢出、控件中心被遮挡、无障碍名称缺失、控制台错误、未捕获异常和失败请求。报告列出修复建议与本次加载、首次内容绘制耗时。它不是 Lighthouse 评分、完整无障碍认证或真机测试。
-- **在哪里看**：两张 PNG 和 `report.json` 保存在 `$ZEROBOT_HOME/projects/<项目键>/ui-audits/<runId>/`（默认根目录 `~/.00bot`），不写项目。`--baseline` 只比较同一工作区上次截图的像素，时间、动画也会造成差异。要验证操作流程和修复结果，请用 `00bot capture`。
-- **使用边界**：只检查可信的本地测试页（回环地址、`.localhost` 或 `.test`），直接传最终地址。页面脚本会运行；只放行同源 GET/HEAD，拦截跨源请求、跳转响应、写请求和 WebSocket。被拦截的请求单独计数，可能影响页面表现。只用测试数据，截图可能包含页面内容。
-- **依赖与退出码**：在 00bot 源码目录用 `pnpm install --frozen-lockfile` 安装依赖，再用 `pnpm exec playwright-core install chromium` 安装浏览器。也可用 `ZEROBOT_PLAYWRIGHT` 指定可信的 Playwright 安装。完成默认退出 `0`；加 `--fail-on-findings` 且有线索时退出 `1`；输入无效、浏览器不可用或未完成两个视口时退出 `2`。无运行页面时，可在聊天中用 `/00bot-audit ui` 审查源码。
+- **地址授权**：除 `localhost`、`127.0.0.1`、`::1`、`.localhost` 和 `.test` 外，局域网或公网 IP、域名都需要本次确认。在交互终端输入 `y`，或用 `--allow-host` 指定与网址完全一致的主机名或 IP（不带协议、端口和路径）。`--json` 和非交互环境必须用该参数。不保存授权，不接受通配符。
+- **页面范围**：页面脚本会运行；只放行同源 GET/HEAD，拦截跨源资源、重定向、写请求和 WebSocket。网页如果依赖第三方资源或登录态，截图可能不完整。请直接提供跳转后的 URL，不在地址中放密码。
+
+**微信小程序和原生 App**：先打开要检查的测试页面。选择一个来源，不自动登录、切换页面、安装组件或操作业务数据。`--project` 指定小程序根目录，原生 App 不需要小程序项目。
+
+```sh
+00bot audit ui --project ./mini                         # 微信开发者工具内置模拟器
+00bot audit ui --project ./mini --source desktop        # macOS 点选电脑微信小程序窗口
+00bot audit ui --project ./mini --source android --device SERIAL
+00bot audit ui --project ./mini --source ios --device UDID
+00bot audit ui --app android --device SERIAL            # 安卓手机或模拟器
+00bot audit ui --app ios --device UDID                   # 已连接的 iPhone
+00bot audit ui --app ios-simulator --device UDID         # 已启动的 Xcode 模拟器
+00bot audit ui --app ios --source file --target shots/home.png
+00bot audit ui --project ./mini --source file --target shots/home.png --baseline RUN_ID
+```
+
+- **微信开发者工具**：安装并授权 `wechatide` 命令行，在工具中打开含 `project.config.json` 的项目。默认 `--source devtools` 和 `--source simulator` 都截取该项目当前模拟器画面。其他小程序来源也接受含 `app.json` 的项目。
+- **电脑微信窗口**：macOS 需要屏幕录制权限，可点选窗口或指定 `--window-id 窗口号`。Windows 需要十进制 `--window-id HWND` 和支持 `ImageGrab.grab(window=...)` 的 Pillow。不会自动改截整个桌面。
+- **手机和模拟器**：将 `SERIAL` 换成 `adb devices` 中的序列号；安卓小程序需在前台，安卓 App 可加 `--package 包名` 核对前台应用。iPhone 需要已信任、解锁并支持 `idevicescreenshot` 的设备（`idevice_id -l` 查 UDID）。iOS 模拟器使用 `xcrun simctl list devices booted` 中的 UDID。设备截图包含整个当前屏幕，先隐藏私人通知；项目目录不能证明手机或窗口中打开的版本。设备不支持时，用 `--source file --target 项目内相对路径` 导入 PNG、JPEG 或 WebP。
+- **截图检查范围**：检查画面中间 80% 高度是否纯色；加 `--baseline RUN_ID` 比较同一工作区、来源、格式和尺寸的像素。纯色或像素变化是线索，`needs-review` 表示仍要目视复核，不代表 DOM、点击、网络或业务流程通过。
+
+**共同设置**：截图和 `report.json` 存在 `$ZEROBOT_HOME/projects/<项目键>/ui-audits/<runId>/`，默认根目录为 `~/.00bot`，不上传。可以从非仓库的 `~` 运行网页或 App 检查；用 `--workspace` 选择其他工作区。普通项目内不允许存放审计目录。所有模式均需 Playwright 和 Chromium：在 00bot 源码目录运行 `pnpm install --frozen-lockfile`、`pnpm exec playwright-core install chromium`，也可用 `ZEROBOT_PLAYWRIGHT` 指定可信安装。完成退出 `0`；加 `--fail-on-findings` 且有线索时退出 `1`；参数无效、工具不可用或采集不完整退出 `2`。只审查源码用聊天命令 `/00bot-audit ui`。
 
 ### 1. 代码审计探针（毫秒级本地执行，零大模型 Token 消耗）
 

@@ -543,10 +543,10 @@ RENDERERS: Dict[str, Callable[[Dict[str, Any]], List[str]]] = {
 
 def _render_ui_view(view: Dict[str, Any]) -> List[str]:
     label = f"{view['name']} {view['width']}x{view['height']}"
-    lines = [
-        f"  {bold(label)}  candidates={view['total']}  "
-        f"blocked requests={view['blockedRequests']}"
-    ]
+    summary = f"  {bold(label)}  candidates={view['total']}"
+    if "blockedRequests" in view:
+        summary += f"  blocked requests={view['blockedRequests']}"
+    lines = [summary]
     if "error" in view:
         lines.append(red(f"    {view['error']}"))
     if "timings" in view:
@@ -582,6 +582,8 @@ def _render_ui_audit(data: Dict[str, Any]) -> List[str]:
     ]
     if data.get("baseline"):
         lines.append(f"  Baseline: {data['baseline']}")
+    if data.get("coverage"):
+        lines.append(f"  {data['coverage']}")
     for view in data["viewports"]:
         lines.extend(_render_ui_view(view))
     return lines

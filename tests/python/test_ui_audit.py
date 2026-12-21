@@ -1,4 +1,4 @@
-"""Local UI audit: CLI boundaries, desktop/mobile browser samples and pixel changes."""
+"""Web UI audit: CLI boundaries, desktop/mobile browser samples and pixel changes."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ import autopilot_state as state
 import capture
 import cli_ux
 import harness
+import ui_audit
 
 
 class UiAuditBase(unittest.TestCase):
@@ -82,6 +83,68 @@ class UiAuditTests(UiAuditBase):
             code, report = self.cli("http://localhost")
         self.assertEqual((code, report["outcome"]), (2, "refused"))
         self.assertFalse(list(self.workspace.iterdir()))
+
+    def test_external_hosts_require_an_exact_one_time_confirmation(self):
+        hosts = [
+            ("https://Shop.invalid:8443/", "SHOP.invalid", "shop.invalid"),
+            ("http://192.0.2.7/", "192.0.2.7", "192.0.2.7"),
+            ("http://10.0.0.7:8000/", "10.0.0.7", "10.0.0.7"),
+            ("https://[2001:db8::1]/", "[2001:db8::1]", "2001:db8::1"),
+            ("https://例子.invalid/", "例子.invalid", "xn--fsqu00a.invalid"),
+        ]
+        with patch.object(capture, "call_runner", return_value=(None, "stub")) as run:
+            for url, allowed, expected in hosts:
+                with self.subTest(host=expected):
+                    code, report = self.cli(url, "--allow-host", allowed)
+                    self.assertEqual((code, report["error"]), (2, "stub"))
+                    self.assertEqual(run.call_args.args[0]["host"], expected)
+                    self.assertEqual(self.cli(url)[1]["outcome"], "refused")
+            self.assertEqual(run.call_count, len(hosts))
+
+    def test_bad_host_confirmations_do_not_open_or_disclose_the_url(self):
+        url = "https://shop.invalid/?private-text"
+        cases = [
+            (url, "*"), (url, "invalid"), (url, "https://shop.invalid/"),
+            (url, "shop.invalid:443"), (url, "shop.invalid/path"),
+            ("https://private-text@shop.invalid", "shop.invalid"),
+            ("https://shop.invalid.evil.invalid/", "shop.invalid"),
+            ("http://127.0.0.1/", "shop.invalid"),
+        ]
+        with patch.object(capture, "call_runner", side_effect=AssertionError):
+            for target, allowed in cases:
+                code, result = self.cli(target, "--allow-host", allowed)
+                self.assertEqual((code, result["outcome"]), (2, "refused"))
+                self.assertNotIn("private-text", json.dumps(result))
+        self.assertFalse(self.home.exists())
+
+    def test_terminal_prompt_is_scoped_and_does_not_print_page_secrets(self):
+        target = "https://shop.invalid/private-path?private-value"
+        for answer, allowed in (("y\n", True), ("\n", False), ("no\n", False)):
+            terminal, prompt = io.StringIO(answer), io.StringIO()
+            with patch.object(sys, "stdin", terminal), \
+                    patch.object(sys, "stderr", prompt), \
+                    patch.object(terminal, "isatty", return_value=True), \
+                    patch.object(prompt, "isatty", return_value=True):
+                if allowed:
+                    host = ui_audit._page_host(target, None, True)
+                    self.assertEqual(host, "shop.invalid")
+                else:
+                    with self.assertRaisesRegex(ValueError, "--allow-host"):
+                        ui_audit._page_host(target, None, True)
+            self.assertIn("shop.invalid", prompt.getvalue())
+            self.assertNotIn("private", prompt.getvalue())
+
+    def test_home_shell_can_use_its_default_state_but_not_a_project_or_link(self):
+        root = self.workspace / ".00bot"
+        runner = patch.object(capture, "call_runner", return_value=(None, "stub"))
+        with patch.object(Path, "home", return_value=self.workspace), \
+                patch.dict(os.environ, {"ZEROBOT_HOME": ""}), runner as run:
+            self.assertEqual(self.cli("http://localhost")[1]["error"], "stub")
+            directory = Path(run.call_args.args[0]["outDir"])
+            self.assertTrue(directory.is_relative_to(root))
+            (self.workspace / ".git").mkdir()
+            self.assertEqual(self.cli("http://localhost")[1]["outcome"], "refused")
+            run.assert_called_once()
 
     def test_baseline_must_belong_to_this_workspace_and_cannot_be_redirected(self):
         run_id = "20250101T000000Z-1234"
@@ -144,6 +207,7 @@ class PageHandler(http.server.BaseHTTPRequestHandler):
         self.send_error(405)
 
     def do_GET(self):
+        self.server.agents.append(self.headers.get("User-Agent", ""))
         if self.path == "/disconnect":
             self.close_connection = True
             return
@@ -169,11 +233,30 @@ class BrowserTests(UiAuditBase):
         super().setUp()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), PageHandler)
         self.server.writes = []
+        self.server.agents = []
         self.server.page = PAGE
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.url = f"http://127.0.0.1:{self.server.server_port}/"
+
+    def test_single_viewport_keeps_the_request_boundary_after_opt_in(self):
+        self.server.page = PAGE + BUGS
+        for name in ("desktop", "mobile"):
+            self.server.agents.clear()
+            with patch.object(capture, "LOCAL_HOSTS", ()):
+                code, result = self.cli(
+                    self.url, "--allow-host", "127.0.0.1", "--viewport", name,
+                )
+            self.assertEqual(code, 0, result)
+            self.assertEqual(len(result["viewports"]), 1)
+            view = result["viewports"][0]
+            self.assertEqual(view["name"], name)
+            self.assertEqual("Mobile" in self.server.agents[0], name == "mobile")
+            self.assertGreaterEqual(view["blockedRequests"], 3)
+            self.assertEqual(self.server.writes, [])
+            directory = self.home / result["media"].split("/", 1)[1]
+            self.assertEqual(list(directory.glob("*.png")), [directory / f"{name}.png"])
 
     def test_viewports_errors_privacy_and_policy(self):
         self.server.page = PAGE + BUGS
