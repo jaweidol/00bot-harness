@@ -13,11 +13,11 @@
 
 ## 主动找 Bug
 
-`00bot audit bugs --workspace . --json` 与 MCP `00bot_audit_bugs` 共用只读报告。Python AST 和随包安装的 `@babel/parser` 检查重复字面量键、元组断言、恒定条件、异常类型误用 `or`、`finally` 返回覆盖异常、NaN 比较、异步数组谓词、等待异步 `forEach`、Commander 父子命令选项冲突。规则不做类型检查，也不能单独证明存在缺陷。[主动找 Bug 规程](../skills/00bot-audit/references/bug-hunt.md) 要求助手即便零命中也要追踪调用者、构造反例。
+`00bot audit bugs --workspace . --json` 与 MCP `00bot_audit_bugs` 共用只读报告。所有文本文件都检查未解决的合并冲突标记，严格 `.json` 文件还检查同一对象里的重复键，带注释的 JSON 跳过。Python AST 和随包安装的 `@babel/parser` 检查重复字面量键、元组断言、恒定条件、异常类型误用 `or`、`finally` 返回覆盖异常、NaN 比较、异步数组谓词、等待异步 `forEach`、Commander 父子命令选项冲突。规则不做类型检查，也不能单独证明存在缺陷。[主动找 Bug 规程](../skills/00bot-audit/references/bug-hunt.md) 要求助手即便零命中也要追踪调用者、构造反例。
 
-- `--target` 可指定工作区内的相对文件或目录。默认文件系统扫描跳过隐藏项、`dist`、`node_modules` 等生成与依赖目录、疑似凭据文件名和链接。只检查 UTF-8 编码的 Python、JS/JSX、TS/TSX 源码，全量模式不读取 Git 忽略规则。
-- `--diff-base HEAD` 要求工作区为 Git 根目录，比较当前源码字节和解析后的 Git 树（`scope.diffBase`），换行符变化也计入。删除的文件不扫描，没有受支持的源码变更时返回 `no-changes`。
-- `--max-files` 限制遍历条目数（默认 200000），`--max-depth` 默认 12，`--timeout` 默认 15 秒，按步骤检查时间。单文件上限 512 KiB，源码输入总上限 16 MiB。`--top` 只限制展示数（默认 15，最多 500），不改变 `total` 和 CI 判定。
+- `--target` 可指定工作区内的相对文件或目录。默认文件系统扫描跳过隐藏项、`dist`、`node_modules` 等生成与依赖目录、疑似凭据文件名和链接。所有文本文件都在范围内；前 8 KiB 含 NUL 字节的文件视为二进制并跳过。Python、JS/JSX、TS/TSX 源码须为 UTF-8，其他文本按替换字符读取。`scope.byLanguage` 分别统计 `python`、`javascriptTypescript` 和 `otherText`。全量模式不读取 Git 忽略规则。
+- `--diff-base HEAD` 要求工作区为 Git 根目录，比较当前文件字节和解析后的 Git 树（`scope.diffBase`），换行符变化也计入。删除的文件不扫描，没有文本文件变更时返回 `no-changes`。
+- `--max-files` 限制遍历条目数（默认 200000），`--max-depth` 默认 12，`--timeout` 默认 15 秒，按步骤检查时间。Python、JS、TS 源码单文件上限 512 KiB、总上限 16 MiB；其他文本单文件上限 8 MiB、总上限 64 MiB。`--top` 只限制展示数（默认 15，最多 500），不改变 `total` 和 CI 判定。
 - `ok` 表示是否完成扫描，不表示代码正确。每条线索含 `file`、`line`、可选 `relatedLine`、`rule`、`evidence: static`、`message` 和 `verify`，不含源码。`partial` 和 `inconclusive` 通过 `gaps` 说明超限、不可读、无法解析、解析器不可用或缺少受支持文件等原因。先缩小范围或补齐环境再作判断。扫描不创建案件、队列或验收记录。
 
 ## 图片质检

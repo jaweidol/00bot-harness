@@ -1,0 +1,14 @@
+{
+  "all-files": [
+    "test_bug_scan.BugScanTests.test_every_text_file_gets_the_language_neutral_rules",
+    "test_bug_scan.BugScanTests.test_text_files_have_their_own_size_limit",
+    "test_bug_scan.BugScanTests.test_unsupported_or_over_budget_targets_do_not_claim_zero_bugs",
+    "test_bug_scan.BugScanTests.test_scope_excludes_links_sensitive_names_and_generated_files"
+  ],
+  "conflict-marker": [
+    "test_bug_scan.BugScanTests.test_every_text_file_gets_the_language_neutral_rules"
+  ],
+  "json-duplicate-key": [
+    "test_bug_scan.BugScanTests.test_repeated_keys_in_strict_json_are_found_with_their_lines"
+  ]
+}

@@ -107,13 +107,68 @@ class BugScanTests(unittest.TestCase):
         self.assertEqual([item["rule"] for item in report["findings"]], ["duplicate-key", "py.finally-return"])
 
     def test_unsupported_or_over_budget_targets_do_not_claim_zero_bugs(self):
-        self.write("example.txt", "placeholder")
+        (self.workspace / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
         self.assertEqual(self.cli()[0], 2)
         self.write("nested/demo.py", "pass\n")
         self.assertIn("max_depth", self.scan(max_depth=0)["gaps"])
         self.write("large.py", " " * (512 * 1024 + 1))
         self.assertIn("file_size", self.scan()["gaps"])
         self.assertEqual(self.cli("--target", "nested", "--fail-on-findings")[0], 0)
+
+    def test_every_text_file_gets_the_language_neutral_rules(self):
+        start, middle, end = "<" * 7, "=" * 7, ">" * 7
+        conflict = f"{start} HEAD\nold\n{middle}\nnew\n{end} feature\n"
+        self.write("cmd/main.go", "package main\n\n" + conflict)
+        self.write("docs/notes.md", "# Notes\r\n" + conflict.replace("\n", "\r\n"))
+        self.write("app.py", "x = 1\n" + conflict)
+        # A lone marker, a longer run and markers out of order are not conflicts.
+        self.write(
+            "README.md",
+            f"Title\n{middle}\n{start}< not a marker\n{end} quote\n{start}\n",
+        )
+        (self.workspace / "logo.png").write_bytes(b"\x89PNG\0" + conflict.encode())
+        report = self.scan()
+        rows = [(row["file"], row["line"], row.get("relatedLine"))
+                for row in report["findings"]]
+        self.assertEqual(rows, [
+            ("app.py", 2, 6), ("cmd/main.go", 3, 7), ("docs/notes.md", 2, 6),
+        ])
+        rules = {row["rule"] for row in report["findings"]}
+        self.assertEqual(rules, {"conflict-marker"})
+        self.assertEqual(report["scope"]["byLanguage"], {"otherText": 3})
+        self.assertEqual(report["gaps"], {"unparsed": 1})
+        self.assertEqual(report["outcome"], "partial")
+        self.assertEqual(self.scan(target="cmd/main.go")["total"], 1)
+
+    def test_repeated_keys_in_strict_json_are_found_with_their_lines(self):
+        self.write("package.json", (
+            '{\n  "name": "demo",\n  "scripts": {"test": "a", "lint": "b"},\n'
+            '  "items": [{"id": 1}, {"id": 2}],\n'
+            '  "note": "a \\"quoted\\": value",\n'
+            '  "scripts": {"test": "c", "test": "d"}\n}\n'
+        ))
+        self.write("data/min.json", '{"a":1,"b":{"a":2},"a":3}')
+        self.write(
+            "tsconfig.json", '{\n  // comments make this JSONC\n  "a": 1, "a": 2\n}\n'
+        )
+        report = self.scan()
+        rows = [(row["file"], row["line"], row.get("relatedLine"), row["rule"])
+                for row in report["findings"]]
+        self.assertEqual(rows, [
+            ("data/min.json", 1, 1, "duplicate-key"),
+            ("package.json", 6, 3, "duplicate-key"),
+            ("package.json", 6, 6, "duplicate-key"),
+        ])
+        self.assertEqual(report["outcome"], "candidates")
+        self.assertEqual(report["scope"]["byLanguage"], {"otherText": 3})
+
+    def test_text_files_have_their_own_size_limit(self):
+        self.write("big.log", "x" * (8 * 1024 * 1024 + 1))
+        self.write("small.txt", "fine\n")
+        report = self.scan()
+        self.assertEqual(report["gaps"], {"file_size": 1})
+        self.assertEqual(report["outcome"], "partial")
+        self.assertEqual(report["scope"]["filesScanned"], 1)
 
     def test_scope_excludes_links_sensitive_names_and_generated_files(self):
         for name in ("src/ok.py", "node_modules/dep.js", "dist/output.ts", "credentials.py", ".env.py", "secrets/key.py"):

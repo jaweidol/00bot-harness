@@ -94,7 +94,7 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 00bot audit bugs --diff-base origin/main --fail-on-findings --json
 ```
 
-`audit bugs` inspects Python, JavaScript and TypeScript source in the working tree, including local edits. It does not run project code, tests or models. Each **candidate** has a location, an explanation and a verification suggestion. Use `/00bot-audit bugs` for a read-only review of the actual behavior contract, including cases that rules miss. A clean scan is not proof that the project has no bugs.
+`audit bugs` reads every text file in the working tree, whether committed, edited or new, and skips binary files. Any file is checked for leftover merge-conflict markers and any strict JSON file for repeated keys. Python, JavaScript and TypeScript also get syntax-tree rules. It does not run project code, tests or models. Each **candidate** has a location, an explanation and a verification suggestion. Use `/00bot-audit bugs` for a read-only review of the actual behavior contract, including cases that rules miss. A clean scan is not proof that the project has no bugs.
 
 `--diff-base` uses a local Git reference without fetching. It checks **whole changed files**, not just new lines, plus non-ignored untracked sources. By default a completed scan exits `0`; `--fail-on-findings` makes candidates exit `1`. Incomplete coverage or invalid scope exits `2`. See [scope and limits](docs/codex-skills.md#bug-discovery). For an explicitly approved test run on committed code use `evolve --scan-only`; reserve `gate repair` for known defects.
 

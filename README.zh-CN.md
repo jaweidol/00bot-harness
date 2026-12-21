@@ -88,7 +88,7 @@ bash install.sh
 00bot audit bugs --diff-base origin/main --fail-on-findings --json
 ```
 
-`audit bugs` 只读分析当前工作区的 Python、JavaScript 和 TypeScript 源码，包括未提交的修改。它不会运行项目代码、测试或模型。每条**候选问题**都有位置、原因和验证建议。用 `/00bot-audit bugs` 让助手继续对照行为约定找反例，补查静态规则覆盖不到的逻辑。零命中不代表项目没有 Bug。
+`audit bugs` 只读分析当前工作区的所有文本文件，无论已提交、已修改还是新建，跳过二进制文件。所有文件都会检查残留的合并冲突标记，严格 JSON 文件还会检查重复键；Python、JavaScript 和 TypeScript 另有语法树规则。它不会运行项目代码、测试或模型。每条**候选问题**都有位置、原因和验证建议。用 `/00bot-audit bugs` 让助手继续对照行为约定找反例，补查静态规则覆盖不到的逻辑。零命中不代表项目没有 Bug。
 
 `--diff-base` 使用本地 Git 引用，不拉取远端。它检查**有变化的整个文件**，不是只检查新增行，也包括未被忽略的新源码。完整扫描默认退出 `0`；加 `--fail-on-findings` 后，有候选时退出 `1`。覆盖不完整或范围无效退出 `2`。详见[扫描范围与限制](docs/codex-skills.zh-CN.md#主动找-bug)。需要对已提交的代码执行经授权的测试时用 `evolve --scan-only`，确认缺陷后再用 `gate repair` 做修复验证。
 

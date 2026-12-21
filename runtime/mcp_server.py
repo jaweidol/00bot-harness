@@ -132,12 +132,21 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "00bot_audit_bugs",
-        "description": "Find static Python, JavaScript and TypeScript bug candidates, not confirmed defects. Read-only; no project code, tests or repairs run. A partial result is not a clean scan.",
+        "description": (
+            "Find static bug candidates, not confirmed defects, in every text "
+            "file: merge-conflict markers in any file, repeated keys in JSON, "
+            "and syntax-tree rules for Python, JavaScript and TypeScript. "
+            "Read-only; no project code, tests or repairs run. A partial result "
+            "is not a clean scan."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workspace": {"type": "string", "description": "Local project root"},
-                "target": {"type": "string", "description": "Workspace-relative source file or directory"},
+                "target": {
+                    "type": "string",
+                    "description": "Workspace-relative file or directory",
+                },
                 "diff_base": {"type": "string", "description": "Local Git ref for changed-file scope"},
                 "max_files": {"type": "integer", "minimum": 1, "maximum": 200000},
                 "max_depth": {"type": "integer", "minimum": 0, "maximum": 100},

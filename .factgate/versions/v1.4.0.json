@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/version.schema.json",
+  "schemaVersion": 1,
+  "version": "v1.4.0",
+  "title": "Bug discovery for every text file",
+  "documents": [
+    {
+      "id": "bug-scan-all-files",
+      "type": "product-requirement",
+      "title": "Bug discovery for every text file with language-neutral rules",
+      "ref": "docs/requirements/v1.4.0.md",
+      "primary": true
+    }
+  ],
+  "openSpec": {
+    "changeId": "bug-scan-all-files-v1-4",
+    "path": "openspec/changes/bug-scan-all-files-v1-4",
+    "status": "ready"
+  },
+  "sources": [],
+  "acceptance": {
+    "status": "pending"
+  },
+  "deployments": [],
+  "release": {
+    "status": "pending"
+  }
+}

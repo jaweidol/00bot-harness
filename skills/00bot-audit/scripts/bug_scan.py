@@ -19,6 +19,11 @@ SUFFIXES = {".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"}
 EXCLUDED = {"node_modules", "vendor", "dist", "build", "coverage", "venv", "__pycache__", "fleet", "exports"}
 MAX_FILE_BYTES = 512 * 1024
 MAX_TOTAL_BYTES = 16 * 1024 * 1024
+# Files outside the parsed languages only get the language-neutral rules.
+TEXT_HEAD_BYTES = 8 * 1024
+MAX_TEXT_FILE_BYTES = 8 * 1024 * 1024
+MAX_TEXT_TOTAL_BYTES = 64 * 1024 * 1024
+JSON_COLON = re.compile(r"\s*:")
 RULES = {
     "py.tuple-assert": (
         "A non-empty tuple is truthy even when its first element is false.",
@@ -35,6 +40,11 @@ RULES = {
     "py.finally-return": (
         "Returning from finally overrides a pending exception or earlier return.",
         "Raise a sentinel error in the try block and check whether the caller receives it.",
+    ),
+    "conflict-marker": (
+        "An unresolved merge conflict is left in the file; it holds both sides.",
+        "Resolve the conflict, then run the file's build or tests to check "
+        "which side was meant to stay.",
     ),
     "duplicate-key": (
         "The same literal key occurs twice; the later value replaces the earlier one.",
@@ -89,6 +99,87 @@ def _python_checks(source: str):
                         break
 
 
+def _is_marker(line: str, char: str) -> bool:
+    """A Git conflict marker: seven of char, then a space or the end of the line."""
+    return line[:7] == char * 7 and line[7:8] in ("", " ")
+
+
+def _conflict_markers(text: str):
+    """Yield one row per unresolved conflict: its opening and closing lines."""
+    start = middle = None
+    for number, raw in enumerate(text.split("\n"), 1):
+        line = raw.rstrip("\r")
+        if _is_marker(line, "<"):
+            start, middle = number, None
+        elif start and _is_marker(line, "="):
+            middle = number
+        elif middle and _is_marker(line, ">"):
+            yield "conflict-marker", start, number
+            start = middle = None
+
+
+def _json_string_end(text: str, start: int) -> int:
+    """Return the index just past the JSON string that opens at text[start]."""
+    index = start + 1
+    while text[index] != '"':
+        if text[index] == "\\":
+            index += 1
+        index += 1
+    return index + 1
+
+
+def _json_key(text: str, start: int, end: int, open_blocks: list):
+    """Return the decoded key if text[start:end] is a key of the innermost
+    open object, otherwise None."""
+    if not open_blocks or open_blocks[-1] is None:
+        return None
+    if not JSON_COLON.match(text, end):
+        return None
+    return json.loads(text[start:end])
+
+
+def _json_duplicate_keys(text: str):
+    """Yield one row per key repeated in the same JSON object.
+
+    Only call this on text that json.loads accepted.
+    """
+    # One entry per open bracket: a dict of key -> line for `{`, None for `[`.
+    open_blocks = []
+    line = 1
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char == '"':
+            end = _json_string_end(text, index)
+            key = _json_key(text, index, end, open_blocks)
+            if key is not None:
+                keys = open_blocks[-1]
+                if key in keys:
+                    yield "duplicate-key", line, keys[key]
+                keys[key] = line
+            index = end
+            continue
+        if char == "{":
+            open_blocks.append({})
+        elif char == "[":
+            open_blocks.append(None)
+        elif char in "]}":
+            open_blocks.pop()
+        elif char == "\n":
+            line += 1
+        index += 1
+
+
+def _json_checks(text: str):
+    """Check a strict JSON file for repeated keys."""
+    try:
+        json.loads(text)
+    except ValueError:
+        # Not strict JSON, for example a config file with comments: skip it.
+        return
+    yield from _json_duplicate_keys(text)
+
+
 def _excluded(name: str) -> bool:
     lower = name.casefold()
     return (lower.startswith((".", "credential", "secret", "private_key")) or lower in EXCLUDED
@@ -96,7 +187,14 @@ def _excluded(name: str) -> bool:
             or "\\" in name or ":" in name)
 
 
-def _target(root: Path, target: str) -> Path:
+def _wanted(path: Path, every_file: bool) -> bool:
+    """Whether to scan this file: any regular file, or only a parsed source."""
+    if every_file:
+        return path.is_file()
+    return path.suffix.lower() in SUFFIXES
+
+
+def _target(root: Path, target: str, every_file: bool = False) -> Path:
     if not root.is_dir():
         raise ValueError("Workspace must be an existing directory")
     if not isinstance(target, str) or not target or PureWindowsPath(target).anchor or "\\" in target:
@@ -106,7 +204,7 @@ def _target(root: Path, target: str) -> Path:
         path = path / part
         if _excluded(part) or path.is_symlink() or path.resolve() != path:
             raise ValueError("Target must stay inside the workspace without links or excluded names")
-    if not path.is_dir() and not (path.is_file() and path.suffix.lower() in SUFFIXES):
+    if not path.is_dir() and not (path.is_file() and _wanted(path, every_file)):
         raise ValueError("Target must be a directory or a supported source file")
     return path
 
@@ -165,7 +263,7 @@ def _diff_scope(root: Path, target: str, base: str, deadline: float):
     return tree, blobs, {os.fsdecode(name) for name in current.split(b"\0") if name}
 
 
-def _read_source(path: Path) -> bytes:
+def _read_source(path: Path, limit: int = MAX_FILE_BYTES) -> bytes:
     metadata = path.lstat()
     if not stat.S_ISREG(metadata.st_mode) or path.resolve() != path:
         raise OSError("unsafe file")
@@ -173,7 +271,7 @@ def _read_source(path: Path) -> bytes:
     with os.fdopen(os.open(path, flags), "rb") as stream:
         if not os.path.samestat(metadata, os.fstat(stream.fileno())):
             raise OSError("changed file")
-        return stream.read(MAX_FILE_BYTES + 1)
+        return stream.read(limit + 1)
 
 
 def _javascript_checks(sources: list, deadline: float):
@@ -191,9 +289,16 @@ def _javascript_checks(sources: list, deadline: float):
 
 
 def walk(
-    start: Path, *, max_files: int, max_depth: int, deadline: float, gaps: Counter
+    start: Path,
+    *,
+    max_files: int,
+    max_depth: int,
+    deadline: float,
+    gaps: Counter,
+    every_file: bool = False,
 ):
-    """Yield supported source files under start in name order.
+    """Yield source files under start in name order, or every regular file
+    when every_file is set.
 
     Budget and access problems are counted in `gaps`.
     """
@@ -230,12 +335,99 @@ def walk(
                     yield from visit(child, depth + 1)
                     if gaps["timeout"] or gaps["max_files"]:
                         break
-            elif path.suffix.lower() in SUFFIXES:
+            elif _wanted(path, every_file):
                 yield path
         except (OSError, RuntimeError):
             gaps["unreadable"] += 1
 
     yield from visit(start, 0)
+
+
+class _Scan:
+    """What one bug scan has read so far: findings, counts, gaps and budgets."""
+
+    def __init__(self, tree, blobs: dict):
+        self.tree = tree
+        self.blobs = blobs
+        self.gaps = Counter()
+        self.counts = Counter()
+        self.matches = []
+        self.scripts = {}
+        self.unchanged = 0
+        self.source_bytes = 0
+        self.text_bytes = 0
+
+    def add(self, path: Path, name: str) -> bool:
+        """Check one file. Returns False once a byte budget is spent."""
+        try:
+            if path.suffix.lower() in SUFFIXES:
+                return self._add_source(path, name)
+            return self._add_text(path, name)
+        except (SyntaxError, RecursionError, ValueError):
+            self.gaps["unparsed"] += 1
+        except OSError:
+            self.gaps["unreadable"] += 1
+        return True
+
+    def _add_rows(self, name: str, rows) -> None:
+        for rule, line, related in rows:
+            self.matches.append((name, line, rule, related))
+
+    def _is_unchanged(self, name: str, data: bytes) -> bool:
+        """True when the file matches its blob at the diff base."""
+        if name not in self.blobs:
+            return False
+        digest = hashlib.sha256 if len(self.tree) == 64 else hashlib.sha1
+        blob = digest(f"blob {len(data)}\0".encode() + data).hexdigest()
+        if blob != self.blobs[name]:
+            return False
+        self.unchanged += 1
+        return True
+
+    def _add_source(self, path: Path, name: str) -> bool:
+        """Python is checked here; JavaScript and TypeScript are queued for Node."""
+        data = _read_source(path)
+        if len(data) > MAX_FILE_BYTES:
+            self.gaps["file_size"] += 1
+            return True
+        self.source_bytes += len(data)
+        if self.source_bytes > MAX_TOTAL_BYTES:
+            self.gaps["byte_budget"] = 1
+            return False
+        if self._is_unchanged(name, data):
+            return True
+        source = data.decode("utf-8-sig")
+        self._add_rows(name, _conflict_markers(source))
+        suffix = path.suffix.lower()
+        if suffix == ".py":
+            self._add_rows(name, _python_checks(source))
+            self.counts["python"] += 1
+        else:
+            self.scripts[name] = (suffix, source)
+        return True
+
+    def _add_text(self, path: Path, name: str) -> bool:
+        """Any other file: skip binaries, run the language-neutral rules."""
+        data = _read_source(path, TEXT_HEAD_BYTES)
+        if b"\0" in data:
+            return True
+        if len(data) > TEXT_HEAD_BYTES:
+            data = _read_source(path, MAX_TEXT_FILE_BYTES)
+        if len(data) > MAX_TEXT_FILE_BYTES:
+            self.gaps["file_size"] += 1
+            return True
+        self.text_bytes += len(data)
+        if self.text_bytes > MAX_TEXT_TOTAL_BYTES:
+            self.gaps["byte_budget"] = 1
+            return False
+        if self._is_unchanged(name, data):
+            return True
+        text = data.decode("utf-8-sig", errors="replace")
+        self._add_rows(name, _conflict_markers(text))
+        if path.suffix.lower() == ".json":
+            self._add_rows(name, _json_checks(text))
+        self.counts["otherText"] += 1
+        return True
 
 
 def scan(
@@ -264,49 +456,29 @@ def scan(
         )
     deadline = time.monotonic() + timeout_seconds
     root = workspace.resolve()
-    start = _target(root, target)
+    start = _target(root, target, every_file=True)
     target_name = start.relative_to(root).as_posix()
     tree, blobs, current = (
         _diff_scope(root, target_name, diff_base, deadline)
         if diff_base is not None
         else (None, {}, None)
     )
-    gaps = Counter()
-    counts = Counter()
-    matches = []
-    scripts = {}
-    size = unchanged = 0
+    run = _Scan(tree, blobs)
     for path in walk(
-        start, max_files=max_files, max_depth=max_depth, deadline=deadline, gaps=gaps
+        start,
+        max_files=max_files,
+        max_depth=max_depth,
+        deadline=deadline,
+        gaps=run.gaps,
+        every_file=True,
     ):
         name = path.relative_to(root).as_posix()
         if current is not None and name not in current:
             continue
-        try:
-            data = _read_source(path)
-            if len(data) > MAX_FILE_BYTES:
-                gaps["file_size"] += 1
-                continue
-            size += len(data)
-            if size > MAX_TOTAL_BYTES:
-                gaps["byte_budget"] = 1
-                break
-            if name in blobs:
-                digest = hashlib.sha256 if len(tree) == 64 else hashlib.sha1
-                if digest(f"blob {len(data)}\0".encode() + data).hexdigest() == blobs[name]:
-                    unchanged += 1
-                    continue
-            source = data.decode("utf-8-sig")
-            suffix = path.suffix.lower()
-            if suffix == ".py":
-                matches.extend((name, line, rule, related) for rule, line, related in _python_checks(source))
-                counts["python"] += 1
-            else:
-                scripts[name] = (suffix, source)
-        except (SyntaxError, RecursionError, ValueError):
-            gaps["unparsed"] += 1
-        except OSError:
-            gaps["unreadable"] += 1
+        if not run.add(path, name):
+            break
+    gaps, counts, matches = run.gaps, run.counts, run.matches
+    scripts, unchanged = run.scripts, run.unchanged
 
     if scripts:
         try:

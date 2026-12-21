@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "version": "v1.4.0",
+  "documents": [
+    {
+      "documentId": "bug-scan-all-files",
+      "requirementIds": [
+        "all-files",
+        "conflict-marker",
+        "json-duplicate-key"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "all-files",
+      "description": "`audit bugs` reads every text file under the target, whether committed, edited or new, with the same exclusions as before: hidden entries, dependency and generated folders, credential-like names and links.",
+      "caseIds": [
+        "all-files-acceptance"
+      ]
+    },
+    {
+      "id": "conflict-marker",
+      "description": "A file that still holds a Git conflict, a `<<<<<<<` line followed by `=======` and `>>>>>>>` lines, is a candidate in any file type.",
+      "caseIds": [
+        "conflict-marker-acceptance"
+      ]
+    },
+    {
+      "id": "json-duplicate-key",
+      "description": "A key repeated in the same object of a strict JSON file is a candidate, pointing at the repeated key with the earlier one as the related line.",
+      "caseIds": [
+        "json-duplicate-key-acceptance"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "all-files-acceptance",
+      "title": "`audit bugs` reads every text file under the target, whether committed, edited or new, with the same exclusions as befor",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.4.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "conflict-marker-acceptance",
+      "title": "A file that still holds a Git conflict, a `<<<<<<<` line followed by `=======` and `>>>>>>>` lines, is a candidate in an",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.4.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "json-duplicate-key-acceptance",
+      "title": "A key repeated in the same object of a strict JSON file is a candidate, pointing at the repeated key with the earlier on",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.4.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    }
+  ]
+}
