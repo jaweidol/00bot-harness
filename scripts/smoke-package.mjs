@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 function run(command, args, options = {}) {
@@ -14,6 +14,61 @@ function run(command, args, options = {}) {
     throw new Error(`${command} ${args.join(" ")} failed\n${detail}`);
   }
   return result;
+}
+
+// One packed `tick` against a throwaway Git project with a stub `claude` on PATH: no live agent, no network.
+const STUB_CLAUDE = `#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+if sys.argv[1:] == ["--version"]:
+    print("0.0.0 (Stub Claude)")
+    sys.exit(0)
+Path("fixed.txt").write_text("ok\\n")
+print(json.dumps({"type": "result", "is_error": False, "result": "stub round done", "session_id": "smoke",
+                  "usage": {"input_tokens": 1, "output_tokens": 1}, "total_cost_usd": 0}))
+`;
+
+function smokeTick(binary, smokeDir) {
+  const project = join(smokeDir, "project");
+  const stubBin = join(smokeDir, "stub-bin");
+  mkdirSync(project);
+  mkdirSync(stubBin);
+  writeFileSync(join(stubBin, "claude"), STUB_CLAUDE);
+  chmodSync(join(stubBin, "claude"), 0o755);
+  const env = {
+    ...process.env,
+    PATH: `${stubBin}${delimiter}${process.env.PATH ?? ""}`,
+    ZEROBOT_HOME: join(smokeDir, "home"),
+    ZEROBOT_DATA_DIR: join(smokeDir, "data"),
+    GIT_AUTHOR_NAME: "Smoke", GIT_AUTHOR_EMAIL: "smoke@example.invalid",
+    GIT_COMMITTER_NAME: "Smoke", GIT_COMMITTER_EMAIL: "smoke@example.invalid",
+  };
+  const git = (...args) => run("git", args, { cwd: project, env }).stdout.trim();
+  git("init", "--quiet", "-b", "main");
+  writeFileSync(join(project, "check.py"),
+    "import pathlib, sys\nsys.exit(0 if pathlib.Path('fixed.txt').exists() else 1)\n");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+  mkdirSync(join(project, ".00bot", "queue"), { recursive: true });
+  writeFileSync(join(project, ".00bot", "queue", "fix.json"), JSON.stringify({
+    schemaVersion: 1, id: "fix", goal: "Make the check pass",
+    verify: [{ id: "unit", argv: ["python3", "check.py"] }],
+  }));
+
+  const output = run(binary, ["tick", "--workspace", project], { cwd: smokeDir, env }).stdout.trim();
+  const summary = JSON.parse(output);
+  if (summary.outcome !== "converged" || summary.status !== "done" || !summary.branch?.startsWith("00bot/")) {
+    throw new Error(`packed tick did not converge: ${output}`);
+  }
+  if (git("rev-parse", "HEAD") !== base || git("rev-parse", `${summary.branch}^`) !== base) {
+    throw new Error("packed tick moved the user's branch or did not branch from the base commit");
+  }
+  if ([smokeDir, realpathSync(smokeDir)].some(path => output.includes(path))) {
+    throw new Error("packed tick summary contains an absolute host path");
+  }
+  const again = run(binary, ["tick", "--workspace", project], { cwd: smokeDir, env }).stdout.trim();
+  if (again !== "") throw new Error(`packed tick was not silent with nothing to do: ${again}`);
 }
 
 const requested = process.argv.slice(2).find(argument => argument.endsWith(".tgz"));
@@ -58,6 +113,7 @@ try {
     { cwd: smokeDir },
   ).stdout;
   if (!gate.includes("FactGate: passed")) throw new Error("packed Synthetic Shop gate did not pass");
+  smokeTick(binary, smokeDir);
   process.stdout.write(`Package smoke passed: ${tarball}\n`);
 } finally {
   rmSync(smokeDir, { recursive: true, force: true });

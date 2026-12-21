@@ -1,0 +1,236 @@
+{
+  "schemaVersion": 1,
+  "version": "v1.1.0",
+  "documents": [
+    {
+      "documentId": "autopilot-continuous",
+      "requirementIds": [
+        "verify-argv",
+        "evidence-hygiene",
+        "workspace-preservation",
+        "worktree-isolation",
+        "run-limits",
+        "honest-runners",
+        "agent-runners",
+        "tick-cycle",
+        "work-selection",
+        "routine-execution",
+        "lesson-quality",
+        "runtime-state",
+        "scheduling"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "verify-argv",
+      "description": "Verification is a list of argv steps run with `shell=False`, a bounded timeout, and a working directory inside the run's worktree.",
+      "caseIds": [
+        "verify-argv-acceptance"
+      ]
+    },
+    {
+      "id": "evidence-hygiene",
+      "description": "Autopilot never writes raw command output, absolute host paths, or secrets into tracked files.",
+      "caseIds": [
+        "evidence-hygiene-acceptance"
+      ]
+    },
+    {
+      "id": "workspace-preservation",
+      "description": "Autopilot never creates, overwrites, or deletes the user's `AGENTS.md`, `.claude/agents/`, or other project files in the user's working tree.",
+      "caseIds": [
+        "workspace-preservation-acceptance"
+      ]
+    },
+    {
+      "id": "worktree-isolation",
+      "description": "Every run works in its own Git worktree on a new branch under `00bot/` created from a recorded base commit.",
+      "caseIds": [
+        "worktree-isolation-acceptance"
+      ]
+    },
+    {
+      "id": "run-limits",
+      "description": "Each run is bounded by maximum rounds, wall-clock minutes, per-round runner timeout, and an optional spend budget where the runner supports one.",
+      "caseIds": [
+        "run-limits-acceptance"
+      ]
+    },
+    {
+      "id": "honest-runners",
+      "description": "A runner that cannot edit files cannot be credited with a fix.",
+      "caseIds": [
+        "honest-runners-acceptance"
+      ]
+    },
+    {
+      "id": "agent-runners",
+      "description": "The Claude Code runner runs headless with JSON output, an explicit tool allowlist that includes only the declared verification argv for Bash, a non-interactive permission mode, session resume across rounds of one run, and a spend cap.",
+      "caseIds": [
+        "agent-runners-acceptance"
+      ]
+    },
+    {
+      "id": "tick-cycle",
+      "description": "`00bot tick` performs exactly one cycle and exits: honor the stop file, take a project lock, run due routines, select at most one work item, run one bounded autopilot run on it, update item state, and print one JSON summary.",
+      "caseIds": [
+        "tick-cycle-acceptance"
+      ]
+    },
+    {
+      "id": "work-selection",
+      "description": "Work items come from user-authored queue files and from FactGate Repair Cases whose declared checks are argv commands.",
+      "caseIds": [
+        "work-selection-acceptance"
+      ]
+    },
+    {
+      "id": "routine-execution",
+      "description": "Due cron routines declared in the fleet are executed by `tick` when they map to a built-in local action (`transcript-healthcheck`, `routine-healthcheck`).",
+      "caseIds": [
+        "routine-execution-acceptance"
+      ]
+    },
+    {
+      "id": "lesson-quality",
+      "description": "Autopilot lessons are stable rules, not raw error text.",
+      "caseIds": [
+        "lesson-quality-acceptance"
+      ]
+    },
+    {
+      "id": "runtime-state",
+      "description": "Runtime state (locks, run records, worktrees, item attempts, routine last-run times) lives outside the package install, under `ZEROBOT_HOME` (default `~/.00bot`), partitioned per project.",
+      "caseIds": [
+        "runtime-state-acceptance"
+      ]
+    },
+    {
+      "id": "scheduling",
+      "description": "Continuous operation uses an external scheduler calling `tick`.",
+      "caseIds": [
+        "scheduling-acceptance"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "verify-argv-acceptance",
+      "title": "Verification is a list of argv steps run with `shell=False`, a bounded timeout, and a working directory inside the run's",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "evidence-hygiene-acceptance",
+      "title": "Autopilot never writes raw command output, absolute host paths, or secrets into tracked files.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "workspace-preservation-acceptance",
+      "title": "Autopilot never creates, overwrites, or deletes the user's `AGENTS.md`, `.claude/agents/`, or other project files in the",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "worktree-isolation-acceptance",
+      "title": "Every run works in its own Git worktree on a new branch under `00bot/` created from a recorded base commit.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "run-limits-acceptance",
+      "title": "Each run is bounded by maximum rounds, wall-clock minutes, per-round runner timeout, and an optional spend budget where ",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "honest-runners-acceptance",
+      "title": "A runner that cannot edit files cannot be credited with a fix.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "agent-runners-acceptance",
+      "title": "The Claude Code runner runs headless with JSON output, an explicit tool allowlist that includes only the declared verifi",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "tick-cycle-acceptance",
+      "title": "`00bot tick` performs exactly one cycle and exits: honor the stop file, take a project lock, run due routines, select at",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "work-selection-acceptance",
+      "title": "Work items come from user-authored queue files and from FactGate Repair Cases whose declared checks are argv commands.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "routine-execution-acceptance",
+      "title": "Due cron routines declared in the fleet are executed by `tick` when they map to a built-in local action (`transcript-hea",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "lesson-quality-acceptance",
+      "title": "Autopilot lessons are stable rules, not raw error text.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "runtime-state-acceptance",
+      "title": "Runtime state (locks, run records, worktrees, item attempts, routine last-run times) lives outside the package install, ",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    },
+    {
+      "id": "scheduling-acceptance",
+      "title": "Continuous operation uses an external scheduler calling `tick`.",
+      "status": "pass",
+      "evidence": [
+        ".factgate/acceptance/v1.1.0/draft-report.md"
+      ],
+      "note": "Every linked test passed."
+    }
+  ]
+}

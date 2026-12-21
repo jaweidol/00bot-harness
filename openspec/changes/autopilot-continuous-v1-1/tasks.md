@@ -29,5 +29,5 @@ Ordered. Each task names its check. Tests use temporary Git repositories and stu
 
 - [x] 18. Wire the CLI in `harness.py` and `bin/00bot.js`, include the runtime modules in the package, and discover the Python suites. Check `tick --help` and `schedule print --cron` with `scripts/smoke-cli.mjs`.
 - [x] 19. Update `README*.md`, `docs/architecture*.md`, `docs/configuration*.md` and `CHANGELOG.md` Unreleased, marking the autopilot CLI change as breaking. Check links with `pnpm check:docs`.
-- [ ] 20. Run release-relevant checks: `pnpm check:python`, `pnpm check:factgate`, `node bin/00bot.js gate -C examples/synthetic-shop check`, `node bin/00bot.js gate check`, `pnpm pack` plus a clean temporary-project smoke test of `tick` with a stub runner.
+- [x] 20. Run release-relevant checks: `pnpm check:python`, `pnpm check:factgate`, `node bin/00bot.js gate -C examples/synthetic-shop check`, `node bin/00bot.js gate check`, `pnpm pack` plus a clean temporary-project smoke test of `tick` with a stub runner.
 - [ ] 21. Record acceptance evidence in `.factgate/acceptance/v1.1.0/evidence.json` mapping every requirement to its cases, only after task 20 passes; update the version record with real source facts.

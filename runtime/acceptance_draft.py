@@ -143,7 +143,11 @@ def link(workspace: Path, version: str, reqs: List[Dict[str, str]], tests: List[
         for rid in links:
             if rid in test["declared"]:
                 add(rid, str(test["id"]), "declared")
-            elif _suggested(rid, str(test["text"])):
+    # A requirement that already has mapped or declared links keeps only those: name-based guesses
+    # would add unrelated tests (and their failures) to a mapping a person has already confirmed.
+    for test in tests:
+        for rid in links:
+            if not any(source != "suggested" for source in links[rid].values()) and _suggested(rid, str(test["text"])):
                 add(rid, str(test["id"]), "suggested")
     return links
 

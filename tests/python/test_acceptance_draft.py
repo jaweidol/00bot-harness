@@ -87,6 +87,19 @@ class AcceptanceDraftTests(unittest.TestCase):
         record = json.loads((self.root / ".factgate" / "versions" / "v9.9.9.json").read_text(encoding="utf-8"))
         self.assertEqual(record, self.record)
 
+    def test_confirmed_links_replace_name_based_suggestions(self):
+        self.write_map({"stop-file": ["test_demo.DemoTests.test_records_are_written"]})
+        links = acceptance_draft.link(
+            self.root, "v9.9.9", acceptance_draft.requirements(self.root, "v9.9.9"),
+            acceptance_draft.collect_tests(self.root / "tests" / "python"),
+        )
+        self.assertEqual(links["stop-file"], {"test_demo.DemoTests.test_records_are_written": "mapped"})
+        self.assertEqual(links["safe-argv"], {"test_demo.DemoTests.test_commands_are_lists": "declared"})
+        result = acceptance_draft.draft(self.root, "v9.9.9")
+        manifest = json.loads((self.folder / "evidence.draft.json").read_text(encoding="utf-8"))
+        self.assertNotIn("suggestion", " ".join(case["note"] for case in manifest["cases"]))
+        self.assertEqual(result["unlinked"], ["audit-trail", "nothing-tests-this"])
+
     def test_without_a_run_linked_cases_stay_skipped(self):
         result = acceptance_draft.draft(self.root, "v9.9.9")
         self.assertFalse(result["ran"])

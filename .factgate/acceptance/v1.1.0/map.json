@@ -1,0 +1,79 @@
+{
+  "verify-argv": [
+    "test_autopilot.AutopilotP0Tests.test_02_verify_steps_are_argv_without_shell_digest_only_and_bounded",
+    "test_autopilot.AutopilotP0Tests.test_03_detection_returns_argv_or_none",
+    "test_autopilot.AutopilotP0Tests.test_detection_uses_committed_checkout_and_rejects_empty_discovery"
+  ],
+  "evidence-hygiene": [
+    "test_autopilot.AutopilotP0Tests.test_02_verify_steps_are_argv_without_shell_digest_only_and_bounded",
+    "test_autopilot.AutopilotP0Tests.test_04_converged_run_commits_on_own_branch_and_never_touches_user_tree",
+    "test_autopilot.AutopilotP0Tests.test_05_failed_run_cleans_up_and_keep_failed_keeps",
+    "test_autopilot.AutopilotP0Tests.test_check_artifacts_are_excluded_even_across_retries"
+  ],
+  "workspace-preservation": [
+    "test_autopilot.AutopilotP0Tests.test_04_converged_run_commits_on_own_branch_and_never_touches_user_tree",
+    "test_autopilot.AutopilotP0Tests.test_05_failed_run_cleans_up_and_keep_failed_keeps",
+    "test_tick.TickTests.test_one_item_per_tick_persists_priority_and_usage"
+  ],
+  "worktree-isolation": [
+    "test_autopilot.AutopilotP0Tests.test_04_converged_run_commits_on_own_branch_and_never_touches_user_tree",
+    "test_autopilot.AutopilotP0Tests.test_05_failed_run_cleans_up_and_keep_failed_keeps",
+    "test_autopilot.AutopilotP0Tests.test_verification_cannot_change_candidate_or_branch"
+  ],
+  "run-limits": [
+    "test_autopilot.AutopilotP0Tests.test_06_limits_stop_budget_and_wall_clock",
+    "test_autopilot.AutopilotP0Tests.test_invalid_limits_keep_a_valid_run_record",
+    "test_autopilot.AutopilotP0Tests.test_repeated_failure_stops_before_a_third_builder_round",
+    "test_autopilot.AutopilotP0Tests.test_01_state_partition_lock_and_stop",
+    "test_work_queue.WorkQueueTests.test_three_failures_block_until_content_changes",
+    "test_tick.TickTests.test_failure_lesson_requires_repetition_and_three_failures_park_an_item"
+  ],
+  "honest-runners": [
+    "test_autopilot.AutopilotP0Tests.test_07_only_editing_runners_or_verify_only",
+    "test_autopilot.AutopilotP0Tests.test_failed_or_unaccounted_builder_cannot_be_saved_by_a_green_check",
+    "test_tick.TickTests.test_verify_only_does_not_consume_the_item_or_commit_output"
+  ],
+  "agent-runners": [
+    "test_autopilot.AutopilotP0Tests.test_08_claude_runner_flags_resume_and_unknown_flag",
+    "test_usage.RunnerTests.test_codex_argv_session_resume_and_usage",
+    "test_usage.RunnerTests.test_runner_errors_timeout_and_malformed_output"
+  ],
+  "tick-cycle": [
+    "test_tick.TickTests.test_idle_lock_and_stop_are_silent",
+    "test_tick.TickTests.test_one_item_per_tick_persists_priority_and_usage",
+    "test_tick.TickTests.test_due_routines_run_once_per_window_inside_the_tick",
+    "test_tick.TickTests.test_refusals_do_not_run_a_builder"
+  ],
+  "work-selection": [
+    "test_work_queue.WorkQueueTests.test_queue_defaults_and_order_by_priority_then_id",
+    "test_work_queue.WorkQueueTests.test_invalid_fields_include_file_and_field",
+    "test_work_queue.WorkQueueTests.test_duplicate_item_and_step_ids",
+    "test_repair_work.RepairWorkTests.test_tick_requires_explicit_repair_run_and_records_one_candidate",
+    "test_repair_work.RepairWorkTests.test_selection_filters_cases_and_preserves_declared_checks"
+  ],
+  "routine-execution": [
+    "test_scheduling.SchedulingTests.test_due_once_including_silent_and_missed_windows",
+    "test_scheduling.SchedulingTests.test_unsupported_once_per_bot_and_project",
+    "test_scheduling.SchedulingTests.test_real_fleet_reports_counts_only",
+    "test_tick.TickTests.test_due_routines_run_once_per_window_inside_the_tick"
+  ],
+  "lesson-quality": [
+    "test_lessons.LessonLedgerTests.test_only_the_complete_normalized_rule_matches",
+    "test_lessons.LessonLedgerTests.test_repetition_counts_survive_promotion_and_later_observations",
+    "test_lessons.LessonLedgerTests.test_failure_observations_do_not_promote_until_a_second_bot_wins",
+    "test_tick.TickTests.test_failure_lesson_requires_repetition_and_three_failures_park_an_item"
+  ],
+  "runtime-state": [
+    "test_autopilot.AutopilotP0Tests.test_01_state_partition_lock_and_stop",
+    "test_autopilot.AutopilotP0Tests.test_project_lock_is_process_owned_and_recovers_after_exit",
+    "test_autopilot.AutopilotP0Tests.test_project_bots_are_isolated_by_real_path",
+    "test_work_queue.WorkQueueTests.test_queue_directory_and_files_cannot_escape_workspace"
+  ],
+  "scheduling": [
+    "test_scheduling.CronTests.test_latest_scheduled_minute",
+    "test_scheduling.SchedulingTests.test_template_snapshots",
+    "test_scheduling.SchedulingTests.test_quoted_workspace_and_log_append",
+    "test_scheduling.SchedulingTests.test_intervals_and_scheduler_limits",
+    "test_tick.TickTests.test_foreground_wait_stops_on_global_stop_file"
+  ]
+}

@@ -125,6 +125,24 @@ class TickTests(AutopilotTestBase):
         self.assertEqual(len(self.stub_calls()), 1)
         self.assertIsNone(self.cli())
 
+    def test_due_routines_run_once_per_window_inside_the_tick(self):
+        """Covers: tick-cycle, routine-execution"""
+        folder = harness.runtime_paths.data.agents / "scout" / "automations" / "transcript-healthcheck"
+        folder.mkdir(parents=True)
+        (folder / "automation.json").write_text(json.dumps(
+            {"name": "transcript-healthcheck", "trigger": {"type": "cron", "cron": "0 0 1 1 *"}}), encoding="utf-8")
+        report = {"proposals": [{"id": "one"}, {"id": "two"}]}
+        with patch.object(harness, "run_transcript_healthcheck", return_value=report) as check:
+            first = self.cli()
+            self.assertEqual(first["routines"], [{"name": "transcript-healthcheck", "proposals": 2}])
+            self.assertNotIn("item", first)
+            self.assertIsNone(self.cli())
+            self.enqueue()
+            second = self.cli()
+        check.assert_called_once_with()
+        self.assertEqual((second["routines"], second["item"], second["status"]), ([], "queue:fix", "done"))
+        self.assertEqual(len(self.stub_calls()), 1)
+
     def test_refusals_do_not_run_a_builder(self):
         for args in [
             ["--every", "0m"], ["--max-rounds", "11"], ["--runner", "codex", "--budget-usd", "1"],
