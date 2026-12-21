@@ -120,6 +120,9 @@ export interface AutopilotQueueItem {
   verify: [AutopilotVerificationStep, ...AutopilotVerificationStep[]];
   priority?: number;
   enabled?: boolean;
+  dependsOn?: string[];
+  ownedPaths?: string[];
+  origin?: "manual" | "audit-bugs" | "self-upgrade" | "postmortem";
 }
 
 export interface RepairCheck {

@@ -14,12 +14,20 @@ import sys
 import time
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Dict, List, Optional
+from typing import Any, BinaryIO, Dict, List, Optional
 
 from runtime_paths import PACKAGE_ROOT
 
 AUDIT_SKILL_DIR = PACKAGE_ROOT / "skills" / "00bot-audit"
 COPY_SKILL_DIR = PACKAGE_ROOT / "skills" / "00bot-copy"
+
+IMAGE_AUDITS = {
+    "image": "Check a generated image across 12 visual dimensions or plan generation constraints",
+    "anatomy": "Trace limb ownership, extra hands, proportions, facial features and pose",
+    "physics": "Check contact, support, occlusion, perspective and lighting",
+    "image-text": "Check text and document orientation from the intended reader's viewpoint",
+    "image-compare": "Compare an edit to the original for visible corrections and new defects",
+}
 
 AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
     {
@@ -92,6 +100,13 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "domain": "Test suite deduplication, high-risk coverage gaps, and fast incremental pre-commit gates",
         "reference": "skills/00bot-audit/references/test-and-gates.md",
     },
+    *[{
+        "subcommand": mode,
+        "command": f"/00bot-audit {mode}",
+        "mode": "Mode R",
+        "domain": domain,
+        "reference": "skills/00bot-audit/references/image-quality.md",
+    } for mode, domain in IMAGE_AUDITS.items()],
     {
         "subcommand": "design-docs",
         "command": "/00bot-audit design-docs",
@@ -143,6 +158,13 @@ COPY_SUBCOMMANDS: List[Dict[str, str]] = [
         "mode": "Mode R",
         "domain": "Deterministic Chinese prose-tone signals, Markdown-aware scope, and optional before/after comparison",
         "reference": "skills/00bot-copy/references/tone-check.md",
+    },
+    {
+        "subcommand": "collaboration",
+        "command": "/00bot-copy collaboration",
+        "mode": "Mode R",
+        "domain": "Distill and audit collaboration status updates, handoffs, blockers, and agent output rules",
+        "reference": "skills/00bot-copy/references/collaboration-messages.md",
     },
     {
         "subcommand": "rules",
@@ -293,6 +315,16 @@ def run_bug_scan(
     mod = _load_script_module("zerobot_audit_bugs", AUDIT_SKILL_DIR / "scripts" / "bug_scan.py")
     return mod.scan(workspace, target=target, diff_base=diff_base, max_files=max_files,
                     max_depth=max_depth, timeout_seconds=timeout_seconds, top_n=top_n)
+
+
+def run_image_audit(
+    workspace: Path, target: str, mode: str = "image", before: Optional[str] = None,
+    review: Optional[dict] = None, review_stream: Optional[BinaryIO] = None,
+) -> Dict[str, Any]:
+    mod = _load_script_module("zerobot_audit_image", AUDIT_SKILL_DIR / "scripts" / "image_audit.py")
+    if review_stream is not None:
+        review = mod.read_review(review_stream)
+    return mod.audit(workspace, target=target, mode=mode, before=before, review=review)
 
 
 def run_tone_report(

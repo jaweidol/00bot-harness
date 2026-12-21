@@ -75,7 +75,7 @@
     "test": "pnpm check",
     "test:python": "pnpm check:python",
     "test:factgate": "vitest run",
-    "check:python:raw": "python3 -m py_compile runtime/*.py tests/python/*.py && python3 -m unittest discover -v -s tests/python",
+    "check:python:raw": "python3 -m py_compile runtime/*.py tests/python/*.py && python3 scripts/run_python_tests.py",
     "check:python": "pnpm build && pnpm check:python:raw",
     "check:cli": "node scripts/smoke-cli.mjs",
     "check:docs": "node scripts/check-doc-links.mjs",
@@ -86,7 +86,8 @@
     "check:factgate": "pnpm typecheck && pnpm test:factgate && pnpm build && pnpm check:ci && pnpm check:cli && pnpm check:docs && pnpm check:assets && pnpm check:sensitive",
     "check": "pnpm check:factgate && pnpm check:python:raw",
     "test:all": "pnpm check",
-    "start": "python3 runtime/harness.py ui"
+    "start": "python3 runtime/harness.py ui",
+    "check:python:serial": "python3 -m py_compile runtime/*.py tests/python/*.py && python3 -m unittest discover -v -s tests/python"
   },
   "keywords": [
     "00bot",

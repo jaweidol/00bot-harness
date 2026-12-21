@@ -19,6 +19,7 @@ import factory_discovery
 import factory_git
 import factory_memory
 import factory_plan
+import factory_postmortem
 import factory_review
 import factory_telemetry
 import skill_router
@@ -44,8 +45,28 @@ class RunHalted(RuntimeError):
 def validate_factory_options(runner: str, jobs: int) -> None:
     if runner not in agent_runners.EDITING_RUNNERS:
         raise ValueError("factory requires --runner claude or codex, including for --plan-only")
-    if type(jobs) is not int or not 1 <= jobs <= 4:
-        raise ValueError("--jobs must be between 1 and 4")
+    if type(jobs) is not int or not 1 <= jobs <= 8:
+        raise ValueError("--jobs must be between 1 and 8")
+
+
+def _touched_paths(checkout: Path) -> list[str]:
+    entries = state.git(checkout, [
+        "-c", "core.quotePath=false", "status", "--porcelain", "-z",
+        "--untracked-files=all", "--ignore-submodules=none",
+    ]).stdout.split("\0")
+    touched = []
+    index = 0
+    while index < len(entries):
+        raw = entries[index]
+        index += 1
+        if len(raw) < 4:
+            continue
+        code, path = raw[:2], raw[3:]
+        touched.append(path)
+        if ("R" in code or "C" in code) and index < len(entries) and entries[index]:
+            touched.append(entries[index])
+            index += 1
+    return touched
 
 
 class FactoryRun:
@@ -152,6 +173,15 @@ class FactoryRun:
                 self.save()
             except OSError:
                 self.routing["metadataSaveFailed"] = True
+        if (self.routing["reuseLessons"] and not self.record.get("planOnly") and self.iterations
+                and (outcome in ("failed", "limit") or (outcome == "converged" and self.record.get("candidateCommit")))):
+            try:
+                learned_local = factory_postmortem.record_postmortem(self.workspace, self.record)
+                if learned_local:
+                    self.routing["postmortemsLearned"] = learned_local
+                    self.save()
+            except Exception:
+                self.routing["postmortemSaveFailed"] = True
         summary = {key: self.record[key] for key in (
             "runId", "runner", "outcome", "converged", "builderRan", "iterationsExecuted", "usage",
             "costUsd", "reason", "base", "mainTreeDirty", "branch", "candidateCommit", "worktree",
@@ -227,6 +257,15 @@ class FactoryRun:
             raise RunHalted("limit", f"{stage} cost unavailable with --budget-usd")
         if turn.get("budget_exhausted") or (allowance is not None and cost > allowance):
             raise RunHalted("limit", f"{stage} exceeded its share of --budget-usd")
+        max_tokens = self.limits.get("maxTokens")
+        if max_tokens is not None:
+            observed_usage = turn.get("usage")
+            call_tokens = observed_usage.get("totalTokens") if isinstance(observed_usage, dict) else None
+            if call_tokens is None:
+                raise RunHalted("limit", f"{stage} token usage unavailable with --max-tokens")
+            total_used = token_usage.summarize_usage([c.get("usage") for c in self.calls]).get("totalTokens") or 0
+            if total_used > max_tokens:
+                raise RunHalted("limit", "--max-tokens exhausted")
         self.timeout()
         if turn["timed_out"]:
             raise RunHalted("limit", f"{stage} timed out")
@@ -314,7 +353,7 @@ class FactoryRun:
         factory_git.assert_checkout(self.worktree, self.branch, self.head)
         return factory_review.parse_reply(turn["summary"])
 
-    def build_batch(self, plan: dict, batch: list[dict], feedback: str) -> list[str]:
+    def build_batch(self, plan: dict, batch: list[dict], feedback: str) -> tuple[list[str], str]:
         allowance = self.allowance(len(batch))
         with ExitStack() as stack:
             checkouts = {}
@@ -357,24 +396,40 @@ class FactoryRun:
                 for task_id in checkouts:
                     if task_id in failures:
                         raise failures[task_id]
+            for task in batch:
+                owned = task.get("ownedPaths")
+                if owned:
+                    unauthorized = [
+                        path for path in _touched_paths(checkouts[task["id"]])
+                        if not factory_plan.path_within_owned(path, owned)
+                    ]
+                    if unauthorized:
+                        return [], scrub(
+                            f"Task {task['id']} modified {', '.join(unauthorized[:5])} outside its declared "
+                            f"ownedPaths ({', '.join(owned)}). Replan with accurate ownedPaths or dependencies."
+                        )
             commits = []
             for task_id, checkout in checkouts.items():
                 self.timeout()
                 commit = factory_git.snapshot_task(checkout, self.head, f"00bot: {task_id} for run {self.run_id}")
                 if commit:
                     commits.append(commit)
-            return commits
+            return commits, ""
 
     def build(self, iteration: dict, feedback: str) -> str:
         plan = iteration["plan"]
         completed = set()
         while len(completed) < len(plan["tasks"]):
-            batch = factory_plan.ready_tasks(plan, completed)[:self.limits["jobs"]]
+            ready = factory_plan.ready_tasks(plan, completed)
+            batch = factory_plan.select_non_conflicting_batch(ready, self.limits["jobs"])
             ids = [task["id"] for task in batch]
             entry = {"base": self.head, "tasks": ids}
             iteration["batches"].append(entry)
             self.save("building")
-            commits = self.build_batch(plan, batch, feedback)
+            commits, violation = self.build_batch(plan, batch, feedback)
+            if violation:
+                iteration["status"] = "conflict"
+                return violation
             self.timeout()
             try:
                 self.head = factory_git.integrate(self.worktree, self.branch, self.head, commits)
@@ -496,12 +551,20 @@ class FactoryRun:
             iteration = {"base": self.head, "project": factory_plan.inspect_project(self.worktree), "batches": []}
             self.iterations.append(iteration)
             if len(self.iterations) == 1 and self.routing["reuseLessons"]:
+                recalled_global = []
+                recalled_local = []
                 try:
-                    recalled = factory_memory.recall(self.workspace, iteration["project"], self.goal)
-                    lessons = list(dict.fromkeys(scrub(rule) for rule in recalled))
-                    self.routing["lessonsRecalled"] = len(lessons)
+                    recalled_global = factory_memory.recall(self.workspace, iteration["project"], self.goal)
                 except Exception:
                     self.routing["recallFailed"] = True
+                try:
+                    recalled_local = factory_postmortem.recall_postmortems(self.workspace, self.goal, limit=2)
+                    if recalled_local:
+                        self.routing["postmortemsRecalled"] = len(recalled_local)
+                except Exception:
+                    self.routing["postmortemRecallFailed"] = True
+                lessons = list(dict.fromkeys(scrub(rule) for rule in [*recalled_local, *recalled_global]))
+                self.routing["lessonsRecalled"] = len(lessons)
             previous = self.iterations[-2] if len(self.iterations) > 1 else None
             if len(self.iterations) == 1 and self.resume_plan is not None:
                 # Reuse the plan an earlier run already paid for instead of calling the planner again.
@@ -592,7 +655,8 @@ def run_factory(
     route_skills: bool = True, item: Optional[dict] = None, parent_run_id: Optional[str] = None,
     retry: bool = False, resume_from: Optional[str] = None,
     planner_timeout: Optional[float] = None, reviewer_timeout: Optional[float] = None, direct_fix: bool = True,
-    speculative_review: bool = False, parallel_checks: bool = False, _lock_held: bool = False,
+    speculative_review: bool = False, parallel_checks: bool = False, max_tokens: Optional[int] = None,
+    _lock_held: bool = False,
 ) -> dict:
     workspace = Path(workspace).resolve()
     runner = runner.lower().strip()
@@ -604,6 +668,8 @@ def run_factory(
               "runnerTimeoutSec": runner_timeout, "budgetUsd": budget_usd,
               "plannerTimeoutSec": planner_timeout or runner_timeout,
               "reviewerTimeoutSec": reviewer_timeout or runner_timeout}
+    if max_tokens is not None:
+        limits["maxTokens"] = max_tokens
     run = FactoryRun(
         workspace, goal, runner, policy, limits, optimize_context, reuse_lessons, retry, route_skills
     )
@@ -612,7 +678,7 @@ def run_factory(
         validate_factory_options(runner, jobs)
         if type(max_rounds) is not int or not 1 <= max_rounds <= 10:
             raise ValueError("--max-iterations must be between 1 and 10")
-        autopilot.validate_limits(runner, max_rounds, max_minutes, runner_timeout, budget_usd)
+        autopilot.validate_limits(runner, max_rounds, max_minutes, runner_timeout, budget_usd, max_tokens=max_tokens)
         for value, flag in ((planner_timeout, "--planner-timeout"), (reviewer_timeout, "--reviewer-timeout")):
             if value is not None:
                 if type(value) not in (int, float) or not math.isfinite(value):
@@ -636,8 +702,9 @@ def run_factory(
         run.routing["directFix"] = direct_fix
         run.speculative_review = speculative_review
         if speculative_review:
-            # A Claude spend cap is split per call, so early review only runs without --budget-usd.
-            run.routing["speculativeReview"] = budget_usd is None
+            # A spend or token cap is enforced per call, so early review only runs without budget caps.
+            run.routing["speculativeReview"] = budget_usd is None and max_tokens is None
+            run.speculative_review = budget_usd is None and max_tokens is None
         if resume_from is not None:
             run.resume_plan = _resume_plan(workspace, resume_from, run.goal)
             run.record["resumedFrom"] = resume_from

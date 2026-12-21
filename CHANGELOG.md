@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- Add five read-only visual review modes to `00bot-audit`. The offline CLI and MCP `00bot_audit_image` check coverage and bind human or vision observations to the exact image or before/after pair.
 - Add read-only bug discovery via `00bot audit bugs`, `/00bot-audit bugs` and MCP `00bot_audit_bugs`. Inspect Python, JS and TS source without executing it, optionally limit to changed files with `--diff-base`, and opt into CI failure on candidates with `--fail-on-findings`.
+- Run the Python test modules in parallel processes (`scripts/run_python_tests.py`, used by `pnpm check:python`); `pnpm check:python:serial` keeps the one-process run. Add `00bot acceptance draft` to link requirement ids to tests, run them and write a draft Evidence Manifest and report that a person confirms before it becomes acceptance evidence.
 - Make factory runs fail fast and report where time goes. Each runner call records `durationMs` and, on failure, a `failureClass` and sanitized error tail. A preflight refuses a missing or signed-out runner before planning. A provider usage limit pauses that runner for the project instead of failing every scheduled cycle. `00bot factory --resume RUN_ID` reuses a saved plan for the same goal. `00bot stats` reports convergence, time lost to failed runs, failure classes and time per stage.
 - Add `--planner-timeout` and `--reviewer-timeout` so planning and review calls can have their own limits instead of sharing `--runner-timeout` with builders.
 - Send a failed check straight to one fix builder instead of calling the planner again; replan only if that fix fails too, after a review rejection or a merge conflict (`--no-direct-fix` restores the old behavior). Add opt-in `--speculative-review`, which reviews while checks run and discards the review if a check fails, and opt-in `--parallel-checks` for independent `--verify` steps.

@@ -413,6 +413,7 @@ def route(
 
     candidates = []
     route_text = normalized[explicit_match.end():] if explicit_match else normalized
+    subcommand = route_text.strip().split(maxsplit=1)[0] if explicit and route_text.strip() else ""
     for skill in loaded["skills"]:
         if allowed is not None and skill["id"].casefold() not in allowed:
             continue
@@ -422,7 +423,8 @@ def route(
         if not explicit and not intent_matches:
             continue
         skill_routes = []
-        for route_item in skill["routes"]:
+        direct = [item for item in skill["routes"] if item["id"] == subcommand]
+        for route_item in direct or skill["routes"]:
             alias_matches = _matched(route_text, route_item["aliases"])
             trigger_matches = _matched(route_text, route_item["triggers"])
             score = 10 * len(alias_matches) + 6 * len(trigger_matches) + route_item["priority"] / 100

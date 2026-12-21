@@ -265,6 +265,7 @@ def build_brief(instructions: str, round_num: int, max_rounds: int, prior_tail: 
 def validate_limits(
     runner: str, max_rounds: int = 3, max_minutes: float = 30.0,
     runner_timeout: float = 900.0, budget_usd: Optional[float] = None,
+    *, max_tokens: Optional[int] = None,
 ) -> None:
     if not 1 <= max_rounds <= 10:
         raise ValueError("--max-rounds must be between 1 and 10")
@@ -275,6 +276,8 @@ def validate_limits(
         raise ValueError("--budget-usd must be finite and greater than 0")
     if budget_usd is not None and runner != "claude":
         raise ValueError("--budget-usd requires the claude runner, which can enforce a spend cap")
+    if max_tokens is not None and (type(max_tokens) is not int or max_tokens <= 0):
+        raise ValueError("--max-tokens must be a positive integer")
 
 
 def _step_rule(step_id: str) -> str:
@@ -356,6 +359,7 @@ def run_autopilot_loop(
     base: str = "HEAD",
     verify_cmd: str = "",
     *,
+    max_tokens: Optional[int] = None,
     item: Optional[dict] = None,
     previous_signature: Optional[str] = None,
     _lock_held: bool = False,
@@ -366,6 +370,8 @@ def run_autopilot_loop(
     paths = state.run_paths(workspace, run_id)
     record_path = paths["run_dir"] / "run.json"
     limits = {"maxRounds": max_rounds, "maxMinutes": max_minutes, "runnerTimeoutSec": runner_timeout, "budgetUsd": budget_usd}
+    if max_tokens is not None:
+        limits["maxTokens"] = max_tokens
     record: Dict[str, Any] = {
         "schemaVersion": 1,
         "runId": run_id,
@@ -414,7 +420,7 @@ def run_autopilot_loop(
     try:
         runner = agent_runners.validate_runner(runner)
         record["runner"]["name"] = runner
-        validate_limits(runner, max_rounds, max_minutes, runner_timeout, budget_usd)
+        validate_limits(runner, max_rounds, max_minutes, runner_timeout, budget_usd, max_tokens=max_tokens)
         _bounded_timeout(verify_timeout, MAX_VERIFY_TIMEOUT, "--verify-timeout")
         specs = list(verify or []) + ([verify_cmd] if verify_cmd.strip() else [])
         steps = item["verify"] if item else parse_verify_steps(specs, verify_timeout)
@@ -453,6 +459,7 @@ def run_autopilot_loop(
             budget = Decimal(str(budget_usd)) if budget_usd is not None else None
             spent = Decimal(0)
             session_spent = Decimal(0)
+            used_tokens: Optional[int] = None
             prior_tail = ""
             prior_failure_evidence = []
             seen_signatures = {previous_signature} if previous_signature else set()
@@ -484,6 +491,9 @@ def run_autopilot_loop(
                         break
                     if budget is not None and spent >= budget:
                         outcome, reason = "limit", f"--budget-usd {budget_usd} spent"
+                        break
+                    if max_tokens is not None and used_tokens is not None and used_tokens >= max_tokens:
+                        outcome, reason = "limit", f"--max-tokens {max_tokens} spent"
                         break
 
                     brief = build_brief(instructions, round_num, max_rounds, prior_tail)
@@ -528,7 +538,18 @@ def run_autopilot_loop(
                     over_budget = turn.get("budget_exhausted", False) or (budget is not None and spent > budget)
                     executed = []
                     verification_error = ""
-                    if not runner_failed and not budget_unknown and not over_budget:
+                    used_tokens = None
+                    over_tokens = False
+                    tokens_unknown = False
+                    if max_tokens is not None and runner in agent_runners.EDITING_RUNNERS:
+                        turn_tokens = turn.get("usage", {}).get("totalTokens") if isinstance(turn.get("usage"), dict) else None
+                        if turn_tokens is None:
+                            tokens_unknown = True
+                        else:
+                            prior_tokens = token_usage.summarize_usage([r.get("usage") for r in record["rounds"]]).get("totalTokens") or 0
+                            used_tokens = prior_tokens + turn_tokens
+                            over_tokens = used_tokens > max_tokens
+                    if not runner_failed and not budget_unknown and not over_budget and not tokens_unknown and not over_tokens:
                         try:
                             _require_checkout(worktree, branch, base_commit)
                             if builder_id:
@@ -580,11 +601,17 @@ def run_autopilot_loop(
                         if budget is not None:
                             reason = f"--budget-usd {budget_usd} exhausted"
                         break
+                    if over_tokens:
+                        outcome, reason = "limit", f"--max-tokens {max_tokens} exhausted"
+                        break
                     if runner_failed:
                         reason = "builder timed out" if turn["timed_out"] else f"builder exited with code {turn['exit_code']}"
                         break
                     if budget_unknown:
                         outcome, reason = "limit", f"--budget-usd {budget_usd}: cost unavailable"
+                        break
+                    if tokens_unknown:
+                        outcome, reason = "limit", f"--max-tokens {max_tokens}: token usage unavailable"
                         break
                     if verification_error:
                         reason = f"verification failed: {verification_error}"
@@ -596,6 +623,9 @@ def run_autopilot_loop(
                         break
                     if budget is not None and spent >= budget:
                         outcome, reason = "limit", f"--budget-usd {budget_usd} spent"
+                        break
+                    if max_tokens is not None and used_tokens is not None and used_tokens >= max_tokens:
+                        outcome, reason = "limit", f"--max-tokens {max_tokens} spent"
                         break
                     if previous_tree and candidate_tree == previous_tree and failure_evidence == prior_failure_evidence:
                         reason = "no progress after retry: candidate files and verification failures are unchanged"

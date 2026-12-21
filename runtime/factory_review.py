@@ -70,10 +70,16 @@ def scrub(text: str, *, keep_examples: bool = True) -> str:
 
 
 def scrub_plan(plan: dict) -> dict:
+    tasks = []
+    for task in plan["tasks"]:
+        cleaned = {**task, "role": scrub(task["role"]), "goal": scrub(task["goal"])}
+        if "ownedPaths" in task:
+            cleaned["ownedPaths"] = [scrub(path) for path in task["ownedPaths"]]
+        tasks.append(cleaned)
     return {
         "requirements": [scrub(item) for item in plan["requirements"]],
         "architecture": scrub(plan["architecture"]),
-        "tasks": [{**task, "role": scrub(task["role"]), "goal": scrub(task["goal"])} for task in plan["tasks"]],
+        "tasks": tasks,
     }
 
 
@@ -122,7 +128,8 @@ def _feedback(title: str, text: str, context: PromptContext, *, reviewing: bool 
 
 def _assignment(task: dict) -> str:
     dependencies = ", ".join(task["dependsOn"]) or "none"
-    return f"{task['id']} ({task['role']}) dependsOn [{dependencies}] — {task['goal']}"
+    owned = f" [ownedPaths: {', '.join(task['ownedPaths'])}]" if task.get("ownedPaths") else ""
+    return f"{task['id']} ({task['role']}) dependsOn [{dependencies}] — {task['goal']}{owned}"
 
 
 def _skill_capsule(skill_context: str) -> str:

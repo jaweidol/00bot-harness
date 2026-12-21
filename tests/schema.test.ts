@@ -49,6 +49,9 @@ describe("autopilot queue schema", () => {
       ...item,
       priority: 10,
       enabled: false,
+      dependsOn: ["prepare-db"],
+      ownedPaths: ["src/auth", "tests/auth.test.ts"],
+      origin: "audit-bugs",
       verify: [
         { id: "basic", argv: ["make"], cwd: "." },
         { id: "more", argv: ["./scripts/test", "--", "../cases", "/route", "a|b;c"], cwd: "app", timeoutSec: 1800 },

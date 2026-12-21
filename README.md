@@ -9,7 +9,7 @@
 `00bot-harness` is a self-contained AI engineering governance and meta-bot toolkit compatible with Antigravity, Claude Code, Codex, and Cursor. It combines four practical capabilities in one dependency-light package:
 
 1. **Read-Only Codebase & Governance Audits (`00bot-audit`)**: Inspect security boundaries, slow SQL & sharding routes, high-concurrency bottlenecks, monolith module splits, batch artifact pipelines, and `AGENTS.md` / `DESIGN.json` / `SKILL.md` standards without touching application source code.
-2. **Code-Grounded Copy, Tone & Compliance Review (`00bot-copy`)**: Fact-check, de-jargon, run deterministic Chinese prose-tone checks with optional before/after signals, polish, or draft user-facing READMEs, UI microcopy, product guides, and `COPY_RULES.md` compliance rules against real code.
+2. **De-AI, Code-Grounded Copy, Tone, Collaboration & Compliance Review (`00bot-copy`)**: Detect and minimally rewrite mechanical AI-writing signals, fact-check, de-jargon, run deterministic Chinese prose-tone checks with optional before/after signals, distill collaboration and agent-output rules, polish, or draft user-facing READMEs, UI microcopy, product guides, and `COPY_RULES.md` compliance rules against real code.
 3. **Evidence-Driven Delivery & Bug Repair (`FactGate` / `00bot gate`)**: Enforce non-overridable delivery stages (`planned -> specified -> implemented -> verified -> released`) and `shell=False` red-green-regression Repair Cases.
 4. **Single-Purpose Bot Design & Fleet Hygiene (`00bot` Control Plane)**: Draft focused bots from one sentence, verify them with 4 behavioral probes, audit cron token waste, and export to 8 agent platforms.
 
@@ -36,7 +36,7 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 | Skill | When to Use | Example Invocations |
 | :--- | :--- | :--- |
 | **[00bot-audit](skills/00bot-audit/SKILL.md)** | Find new bugs, check repo health, review auth/tenant security, SQL/indexes, concurrency, module structure, pipelines, or documentation governance | `/00bot-audit` (menu)<br>`/00bot-audit bugs`<br>`/00bot-audit security db`<br>`/00bot-audit perf`<br>`/00bot-audit agents` |
-| **[00bot-copy](skills/00bot-copy/SKILL.md)** | Audit UI copy & READMEs for jargon/AI-isms/compliance, run a read-only prose-tone check, polish prose, draft user guides from code, or maintain `COPY_RULES.md` | `/00bot-copy review src/pages/`<br>`/00bot-copy tone docs/guide.md`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
+| **[00bot-copy](skills/00bot-copy/SKILL.md)** | Detect/de-AI mechanical writing signals, audit UI copy & READMEs for jargon/AI-isms/compliance, run a read-only prose-tone check, distill collaboration handoff/status rules, polish prose, draft user guides from code, or maintain `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`（de-AI detection）<br>`/00bot-copy review src/pages/`<br>`/00bot-copy collaboration`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | Trace failing API/gateway requests to the first failing boundary, extract timestamped video frames from bug recordings, or run Android/iOS real-device checks | `/00bot-diagnose request`<br>`/00bot-diagnose video`<br>`/00bot-diagnose device` |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | Register FactGate versions and run OpenSpec `explore -> propose -> apply -> archive` workflows | `/00bot-spec explore`<br>`/00bot-spec propose` |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | Validate acceptance manifests, run `red -> green -> regression` Repair Cases, close production releases, or capture sanitized knowledge notes | `/00bot-gate repair`<br>`/00bot-gate acceptance`<br>`/00bot-gate knowledge` |
@@ -98,6 +98,17 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 
 `--diff-base` uses a local Git reference without fetching. It checks **whole changed files**, not just new lines, plus non-ignored untracked sources. By default a completed scan exits `0`; `--fail-on-findings` makes candidates exit `1`. Incomplete coverage or invalid scope exits `2`. See [scope and limits](docs/codex-skills.md#bug-discovery). For an explicitly approved test run on committed code use `evolve --scan-only`; reserve `gate repair` for known defects.
 
+### Review generated images
+
+Attach the image in a vision-capable chat and use `/00bot-audit image` for 12 checks, `anatomy` for extra hands and proportions, `physics` for contact and perspective, or `image-text` for reading direction. Use `/00bot-audit image-compare` with both the original and edit. Without an image you can ask for generation constraints, not a verdict.
+
+```sh
+00bot audit anatomy --target scene.png --json
+00bot audit image-compare --before original.png --target edited.png --json
+```
+
+The offline CLI prepares a [review template](docs/codex-skills.md#visual-review), not a visual prediction. Without observations it returns `needs-review` (exit `2`). It never uploads or edits an image.
+
 ### Run the software factory in your browser
 
 From a trusted Git project, start the local console with an authenticated Codex CLI. Open the link printed at startup. From the 00bot-harness checkout, `pnpm start` also starts the console.
@@ -158,8 +169,8 @@ The first command checks committed code. The second runs up to three foreground 
 
 ## 4. MCP Tools (`runtime/mcp_server.py`)
 
-Exposes 14 stdio JSON-RPC 2.0 tools across Antigravity, Claude Code, Codex, and Cursor:
-- **Audit, Copy & Probes:** `00bot_audit_router`, `00bot_audit_bugs`, `00bot_audit_governance`, `00bot_scan_artifacts`, `00bot_copy_tone`
+Exposes 15 stdio JSON-RPC 2.0 tools across Antigravity, Claude Code, Codex, and Cursor:
+- **Audit, Copy & Probes:** `00bot_audit_router`, `00bot_audit_bugs`, `00bot_audit_image`, `00bot_audit_governance`, `00bot_scan_artifacts`, `00bot_copy_tone`
 - **Skill Context:** `00bot_skill_route`, `00bot_skill_context`
 - **Delivery Gate:** `00bot_factgate_check`
 - **Fleet & Persona:** `00bot_design_bot`, `00bot_probe_bot`, `00bot_routine_healthcheck`, `00bot_transcript_healthcheck`, `00bot_export_bot`, `00bot_record_lesson`

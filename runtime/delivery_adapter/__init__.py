@@ -45,14 +45,19 @@ def validate_options(workspace: Path, *, adapter: str, target: str, timeout: flo
 
 
 def _artifact(workspace: Path, project: Path, run_id: str) -> tuple[Path, dict]:
-    base, commit = local._candidate(workspace, run_id)
+    base, orig_commit = local._candidate(workspace, run_id)
     record = local._read(reports._local(project, "runs", run_id, "delivery.json"))
+    rebased = record.get("rebased") is True
+    commit = record.get("candidateCommit") if rebased and reports._identifier(record.get("candidateCommit"), reports.COMMIT) else orig_commit
+    expected_base = record.get("baseCommit") if rebased and reports._identifier(record.get("baseCommit"), reports.COMMIT) else base
+    if rebased and (record.get("originalCandidateCommit") != orig_commit or record.get("originalBaseCommit") != base):
+        raise ValueError("Promotion requires a complete local factory delivery")
     if (record.get("runId") != run_id or record.get("candidateCommit") != commit
-            or record.get("baseCommit") != base or not record.get("branch")
+            or record.get("baseCommit") != expected_base or not record.get("branch")
             or record["branch"] == f"00bot/{run_id}" or not reports._identifier(record.get("mergedAt"), reports.TIMESTAMP)
             or any(record.get(key) is not True for key in ("merged", "deployed", "released"))):
         raise ValueError("Promotion requires a complete local factory delivery")
-    if local._check_target(workspace, record) != commit:
+    if local._check_target(workspace, record, allow_untracked_queue=rebased) != commit:
         raise RuntimeError("The target branch moved after local delivery")
     archive = reports._local(project, "releases", f"{commit}.tar")
     version = reports._local(project, "deployments", commit)

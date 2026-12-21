@@ -96,6 +96,7 @@ class SkillRouteTests(unittest.TestCase):
             "创建单职责 bot 并跑四段式探针": ("00bot-bot", "design"),
             "polish user-facing documentation": ("00bot-copy", "polish"),
             "帮我去 AI 味并做文风体检": ("00bot-copy", "tone"),
+            "蒸馏协作状态报告与交接文本规则": ("00bot-copy", "collaboration"),
             "OpenSpec proposal for a new version": ("00bot-spec", "propose"),
         }
         for task, expected in cases.items():
@@ -107,6 +108,27 @@ class SkillRouteTests(unittest.TestCase):
                     expected,
                 )
 
+    def test_image_routes_use_only_the_visual_workflow_and_keep_explicit_scope(self) -> None:
+        cases = {
+            "image": ["图片质检", "visual QA", "生成前防错", "/00bot-audit image 检查头身比例和多余的手"],
+            "anatomy": ["检查图片里有没有多余的手", "头身比例是否正常", "check the image for extra hands"],
+            "physics": ["检查这张图有没有穿模", "image physics"],
+            "image-text": ["检查图片里的表格方向", "text orientation"],
+            "image-compare": ["修图前后对比", "compare image edits", "/00bot-audit image-compare 多余手和头肩比例"],
+        }
+        for mode, tasks in cases.items():
+            for task in [f"/00bot-audit {mode}", *tasks]:
+                with self.subTest(task=task):
+                    packet = skill_router.route_and_load(task, max_chars=2400)
+                    self.assertEqual(packet["decision"], "selected", packet)
+                    self.assertEqual(packet["selected"]["routeId"], mode)
+                    self.assertEqual(packet["selected"]["mode"], "read-only")
+                    self.assertEqual([item["path"] for item in packet["references"]],
+                                     ["skills/00bot-audit/references/image-quality.md"])
+                    self.assertIn("needs-review", packet["text"])
+                    self.assertIn("肩→肘→腕→手", packet["text"])
+        self.assertEqual(skill_router.route("performance review of image loading")["selected"]["routeId"], "perf")
+
     def test_routine_implementation_does_not_load_an_audit_skill(self) -> None:
         for task in (
             "implement continuous integration optimization",
@@ -114,6 +136,9 @@ class SkillRouteTests(unittest.TestCase):
             "build repair case export endpoint",
             "refactor repository health checks",
             "实现主动找 bug 的能力",
+            "实现图片质检界面",
+            "add a visual QA workflow",
+            "resize an image for the landing page",
             "fix a bug in the audit handler",
         ):
             with self.subTest(task=task):

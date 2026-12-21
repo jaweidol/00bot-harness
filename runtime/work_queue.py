@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Optional
 
@@ -14,6 +15,7 @@ import autopilot_state as state
 MAX_CONSECUTIVE_FAILURES = 3
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 INVALID_PATH = re.compile(r"^(?:/|~|[A-Za-z]:)|(?:^|/)\.\.(?:/|$)|[\\\x00\r\n]")
+QUEUE_ORIGINS = ("manual", "audit-bugs", "self-upgrade", "postmortem")
 
 
 def _unique_fields(pairs: list) -> dict:
@@ -114,6 +116,43 @@ def _verify_steps(workspace: Path, steps: list, source: str) -> None:
         autopilot._check_argv(argv, f"{field}.argv")
 
 
+def _validate_depends_on(value: object, item_id: str, source: str) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError(f"{source}.dependsOn: expected an array of item ids")
+    seen = set()
+    deps = []
+    for index, dep in enumerate(value):
+        if not isinstance(dep, str) or not IDENTIFIER.fullmatch(dep):
+            raise ValueError(f"{source}.dependsOn[{index}]: expected an identifier matching {IDENTIFIER.pattern}")
+        if dep == item_id:
+            raise ValueError(f"{source}.dependsOn[{index}]: item cannot depend on itself")
+        if dep in seen:
+            raise ValueError(f"{source}.dependsOn[{index}]: duplicate dependency {dep}")
+        seen.add(dep)
+        deps.append(dep)
+    return deps
+
+
+def _validate_owned_paths(workspace: Path, value: object, source: str) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError(f"{source}.ownedPaths: expected an array of repository-relative paths")
+    seen = set()
+    paths = []
+    for index, raw in enumerate(value):
+        field = f"{source}.ownedPaths[{index}]"
+        if not _text(raw) or INVALID_PATH.search(raw):
+            raise ValueError(f"{field}: expected a repository-relative path")
+        normalized = raw.strip().removeprefix("./").rstrip("/")
+        if not normalized or normalized == ".":
+            raise ValueError(f"{field}: expected a specific file or directory inside the project")
+        _confined(workspace, workspace / normalized, field)
+        if normalized in seen:
+            raise ValueError(f"{field}: duplicate path {normalized}")
+        seen.add(normalized)
+        paths.append(normalized)
+    return paths
+
+
 def _load_item(workspace: Path, path: Path, source: str) -> dict:
     resolved = _confined(workspace, path, source)
     if not resolved.is_file():
@@ -123,7 +162,11 @@ def _load_item(workspace: Path, path: Path, source: str) -> dict:
     except OSError as exc:
         raise ValueError(f"{source}: cannot read queue file") from exc
     item = _parse_json(content, source)
-    _check_fields(item, {"$schema", "schemaVersion", "id", "goal", "verify", "priority", "enabled"}, source)
+    _check_fields(
+        item,
+        {"$schema", "schemaVersion", "id", "goal", "verify", "priority", "enabled", "dependsOn", "ownedPaths", "origin"},
+        source,
+    )
     if "$schema" in item and not isinstance(item["$schema"], str):
         raise ValueError(f"{source}.$schema: expected a string")
     if not _number(item.get("schemaVersion")) or item["schemaVersion"] != 1:
@@ -134,6 +177,13 @@ def _load_item(workspace: Path, path: Path, source: str) -> dict:
         raise ValueError(f"{source}.priority: expected a finite number")
     if not isinstance(item.setdefault("enabled", True), bool):
         raise ValueError(f"{source}.enabled: expected a boolean")
+    if "dependsOn" in item:
+        item["dependsOn"] = _validate_depends_on(item["dependsOn"], item["id"], source)
+    if "ownedPaths" in item:
+        item["ownedPaths"] = _validate_owned_paths(workspace, item["ownedPaths"], source)
+    if "origin" in item:
+        if not isinstance(item["origin"], str) or item["origin"] not in QUEUE_ORIGINS:
+            raise ValueError(f"{source}.origin: expected one of {', '.join(QUEUE_ORIGINS)}")
     _verify_steps(workspace, item.get("verify"), source)
     item["itemId"] = f"queue:{item['id']}"
     item["digest"] = hashlib.sha256(content).hexdigest()
@@ -152,6 +202,8 @@ def load_queue(workspace: Path) -> list[dict]:
         raise ValueError(".00bot/queue: expected a readable queue directory") from exc
     items = []
     seen = {}
+    graph = {}
+    sources = {}
     for path in paths:
         source = f".00bot/queue/{path.name}"
         item = _load_item(workspace, path, source)
@@ -159,8 +211,18 @@ def load_queue(workspace: Path) -> list[dict]:
         if key in seen:
             raise ValueError(f"{source}.id: duplicate id {key} also declared in {seen[key]}")
         seen[key] = source
+        sources[key] = source
+        graph[key] = item.get("dependsOn", [])
         if item["enabled"]:
             items.append(item)
+    for key, deps in graph.items():
+        missing = [dep for dep in deps if dep not in seen]
+        if missing:
+            raise ValueError(f"{sources[key]}.dependsOn: unknown dependency {missing[0]}")
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as exc:
+        raise ValueError(".00bot/queue.dependsOn: dependency cycle across queue items") from exc
     return sorted(items, key=lambda item: (-item["priority"], item["id"]))
 
 
@@ -187,8 +249,12 @@ def read_items(workspace: Path) -> dict:
 def select_item(items: list[dict], history: dict) -> Optional[dict]:
     for item in items:
         entry = history.get(item["itemId"], {})
-        if entry.get("digest") != item["digest"] or entry.get("status") not in ("done", "blocked"):
-            return item
+        if entry.get("digest") == item["digest"] and entry.get("status") in ("done", "blocked"):
+            continue
+        deps = item.get("dependsOn") or []
+        if any(history.get(f"queue:{dep}", {}).get("status") != "done" for dep in deps):
+            continue
+        return item
     return None
 
 

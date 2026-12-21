@@ -89,6 +89,15 @@ if (bugScan.status !== 0 || JSON.parse(bugScan.stdout).findings?.[0]?.rule !== "
   throw new Error(`unified 00bot audit bugs failed\n${bugScan.stdout}\n${bugScan.stderr}`);
 }
 
+const visualReview = spawnSync(
+  process.execPath,
+  [unifiedCli, "audit", "anatomy", "--target", "docs/assets/factgate-avatar.png", "--json"],
+  { encoding: "utf8" },
+);
+if (visualReview.status !== 2 || JSON.parse(visualReview.stdout).review?.checks?.hands?.status !== "pending") {
+  throw new Error(`unified 00bot audit anatomy failed\n${visualReview.stdout}\n${visualReview.stderr}`);
+}
+
 const toneRoot = mkdtempSync(resolve(tmpdir(), "00bot-tone-report-"));
 writeFileSync(resolve(toneRoot, "draft.md"), "说实话，先说结论：这是一段用于冒烟测试的短文。\n", "utf8");
 const toneReport = spawnSync(

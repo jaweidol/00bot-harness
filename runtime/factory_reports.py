@@ -30,7 +30,7 @@ ROUTE_REASONS = (
 )
 INTERVAL = re.compile(r"[1-9][0-9]{0,9}[smhd]")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}")
-ITEM_ID = re.compile(r"(?:queue|repair|discovery|self):[A-Za-z0-9][A-Za-z0-9._-]*")
+ITEM_ID = re.compile(r"(?:queue|repair|discovery|self|audit):[A-Za-z0-9][A-Za-z0-9._-]*")
 COMMIT = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 DIGEST = re.compile(r"[a-f0-9]{64}")
 SIGNATURE = re.compile(r"sha256:[a-f0-9]{64}")
@@ -238,13 +238,19 @@ def _iteration(entry: dict) -> dict:
             iteration["project"]["debtSignals"] = _numbers(project["debtSignals"], "sampledSourceFiles", "todoFixmeLines")
     plan = entry.get("plan")
     if isinstance(plan, dict):
-        iteration["plan"] = {
-            "requirements": _texts(plan.get("requirements")), "architecture": _text(plan.get("architecture")),
-            "tasks": [{
+        projected_tasks = []
+        for task in _objects(plan.get("tasks")):
+            item = {
                 "id": _identifier(task.get("id"), factory_plan.TASK_ID),
                 "role": _text(task.get("role"), 128), "goal": _text(task.get("goal")),
                 "dependsOn": _task_ids(task.get("dependsOn")),
-            } for task in _objects(plan.get("tasks"))],
+            }
+            if isinstance(task.get("ownedPaths"), list):
+                item["ownedPaths"] = [p for p in _texts(task.get("ownedPaths")) if p]
+            projected_tasks.append(item)
+        iteration["plan"] = {
+            "requirements": _texts(plan.get("requirements")), "architecture": _text(plan.get("architecture")),
+            "tasks": projected_tasks,
         }
     for source in _objects(entry.get("batches")):
         batch = {"tasks": _task_ids(source.get("tasks"))}
@@ -318,7 +324,7 @@ def _detail(record: dict) -> dict:
     if isinstance(routing, dict):
         run["routing"] = {
             **_flags(routing, "optimizeContext", "reuseLessons", "recallFailed", "learnFailed"),
-            **_counts(routing, "lessonsRecalled", "lessonsLearned"),
+            **_counts(routing, "lessonsRecalled", "lessonsLearned", "postmortemsRecalled", "postmortemsLearned"),
         }
         for key in ("coreModel", "fastModel"):
             if isinstance(routing.get(key), str):
@@ -355,7 +361,7 @@ def _detail(record: dict) -> dict:
                 run["routing"]["skills"]["matchedTerms"] = _texts(skills["matchedTerms"])[:8]
     if isinstance(record.get("limits"), dict):
         run["limits"] = _numbers(record["limits"], "jobs", "maxMinutes", "maxIterations", "maxRounds",
-                                 "runnerTimeoutSec", "plannerTimeoutSec", "reviewerTimeoutSec", "budgetUsd")
+                                 "runnerTimeoutSec", "plannerTimeoutSec", "reviewerTimeoutSec", "budgetUsd", "maxTokens")
     if isinstance(record.get("models"), dict):
         run["models"] = {stage: _text(record["models"].get(stage), 128) for stage in STAGES}
     run["iterations"] = [_iteration(entry) for entry in _objects(record.get("iterations"))]
@@ -413,7 +419,7 @@ def _assessment(data: dict) -> dict:
 def _evolution(workspace: Path) -> dict:
     data = _journal(workspace, "evolution.json")
     result = {
-        **_choices(data, phase=EVOLUTION_PHASES, outcome=EVOLUTION_OUTCOMES, source=("discovery", "queue", "self")),
+        **_choices(data, phase=EVOLUTION_PHASES, outcome=EVOLUTION_OUTCOMES, source=("discovery", "queue", "self", "audit")),
         **_identifiers(data, updatedAt=TIMESTAMP, cycleId=RUN_ID, baseCommit=COMMIT, itemId=ITEM_ID,
                        runId=RUN_ID, candidateCommit=COMMIT, every=INTERVAL, nextAt=TIMESTAMP),
         **_reason(data),

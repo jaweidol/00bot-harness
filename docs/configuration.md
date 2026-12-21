@@ -69,7 +69,7 @@ From a Git repository with at least one commit, create `.00bot/queue/` and save 
 }
 ```
 
-Give each item a unique `id` and each verification step a unique ID within the item. Use one `argv` array per command. Each `cwd` is relative to the run worktree and must stay inside it. The default timeout is 300 seconds per step, with a maximum of 1800. See the [queue schema](../schemas/autopilot-queue-item.schema.json).
+Give each item a unique `id` and each verification step a unique ID within the item. Optional `dependsOn` (array of queue item IDs), `ownedPaths` (repository-relative path scopes), and `origin` (`manual`, `audit-bugs`, `self-upgrade`, `postmortem`) order dependent work without cycles. Use `00bot audit bugs --enqueue` to materialize static bug candidates into `.00bot/queue/`. Use one `argv` array per command. Each `cwd` is relative to the run worktree and must stay inside it. The default timeout is 300 seconds per step, with a maximum of 1800. See the [queue schema](../schemas/autopilot-queue-item.schema.json).
 
 Choose one invocation. The first checks the selected queue item once. The second processes one item. The third polls locally until Ctrl+C or a stop file. Replace `gpt-6.3-astra` with a model ID configured for your Codex CLI.
 
@@ -103,7 +103,7 @@ Add `--plan-only` to stop after a read-only project audit and a planner call. Th
 | `--base HEAD` | Start from a committed snapshot. Set another commit or ref to change the base. |
 | `--runner claude` or `--runner codex` | Claude is the default. `--model NAME` applies to all roles. Override planning and review with `--planner-model NAME` and `--reviewer-model NAME`. |
 | `--verify 'node --test test.js'` | Each occurrence supplies one argv command executed directly. Add `--verify 'pnpm test:ui'` if the project provides that UI suite. Omit `--verify` to use Autopilot's test detection. A full run requires a check. |
-| `--jobs 2`, `--max-iterations 3` | Defaults allow two concurrent builders (1–4) and three total iterations (1–10), including the first plan. |
+| `--jobs 2`, `--max-iterations 3` | Defaults allow two concurrent builders (1–8) and three total iterations (1–10), including the first plan. Tasks may optionally declare `ownedPaths` to defer overlapping edits and block out-of-scope file modifications. |
 | `--max-minutes 30`, `--runner-timeout 900` | Defaults allow 30 minutes for the run and up to 900 seconds per runner call. |
 | `--planner-timeout 600`, `--reviewer-timeout 600` | Optional limits for each planning and review call. Both default to `--runner-timeout`, so builders can keep a longer limit than planning and review. Also accepted by `tick --factory`, `ui` and `evolve`. |
 | `--no-direct-fix` | By default, a failed check goes straight to one fix builder with the failure, without a new plan. The planner runs again only if that fix also fails, or after a review rejection or merge conflict. This flag restores a new plan after every failed check. |
@@ -111,6 +111,7 @@ Add `--plan-only` to stop after a read-only project audit and a planner call. Th
 | `--parallel-checks` | Opt-in. Run the `--verify` steps at the same time, up to four at once, in the same checkout. Use only when the steps do not write the same files. |
 | `--verify-timeout 300` | Each verification step defaults to 300 seconds, with a maximum of 1800 seconds. |
 | `--budget-usd 2` | Optional Claude budget in USD for the whole run. Planning, building and review share it. Parallel builders split the remaining allowance. In-flight requests can exceed the reported balance. |
+| `--max-tokens 50000` | Optional host-enforced total token cap across all runners (including Claude and Codex). |
 | `--keep-failed` | Keep the failed integration worktree and branch for inspection. |
 | `--resume RUN_ID` | Reuse the saved plan of an earlier run with the same goal, such as a `--plan-only` run or one that timed out after planning, and skip the planner call. |
 | `--json` | Inspect the outcome and aggregate `usage` across roles and iterations. On success, use `branch` and `candidateCommit` to review the changes locally. |
@@ -127,6 +128,14 @@ Each call also records `durationMs`, and a failed call records `failureClass` (`
 ```
 
 `00bot stats` summarizes run records: build runs that converged, median time to converge, minutes lost to runs that ended without a result, failure classes and time per stage. Use it as the before and after benchmark for changes to the factory.
+
+### Acceptance drafts
+
+```sh
+00bot acceptance draft --version v1.1.0 --run
+```
+
+Reads the `## requirement-id` sections of the version's product requirement documents, links each requirement to Python (`unittest`) and JavaScript/TypeScript (`vitest` / `node --test`) tests, runs the linked tests with `--run`, and writes `.factgate/acceptance/<version>/evidence.draft.json` and `draft-report.md`. Links come from `.factgate/acceptance/<version>/map.json`, from a `Covers: requirement-id` docstring or comment line, or, as an unconfirmed suggestion, from the requirement's words appearing in a test name. A requirement with no linked test is `blocked`. Once every case passes, `00bot acceptance promote --version v1.1.0` promotes the draft to `evidence.json` and updates the version record.
 
 ```sh
 00bot tick --factory --workspace . --runner codex --every 15m
@@ -150,9 +159,9 @@ Use `--no-optimize-context` to turn off adaptive prompt compaction and `--no-reu
 `evolve` uses Codex by default and accepts the factory runner, model, verification, parallelism, iteration, timeout, and Claude budget options. It runs one cycle by default. `--every 15m` repeats in the foreground, indefinitely if `--cycles N` is omitted. Limits apply per cycle. Use Ctrl+C or the project stop controls to halt.
 
 - Each cycle starts from the committed revision and runs verification in a clean checkout. A failure must reproduce in a second fresh checkout to become a repair requirement. The requirement is deduplicated by commit, verification commands, and failure signature. Environmental blockers and inconsistent failures yield `inconclusive`.
-- With clean checks, a normal cycle may run the next manually queued task. `--scan-only` ends after verification. `--self-upgrade` uses recent local factory history to propose improvements when checks are clean and requires a committed `00bot-harness` checkout.
+- With clean checks, a normal cycle may run the next manually queued task (or proactively scan committed source with `--feed-bugs` when the queue is empty). `--scan-only` ends after verification. `--self-upgrade` uses recent local factory history and project-local postmortem lessons to propose improvements when checks are clean and requires a committed `00bot-harness` checkout.
 - Queue candidates must pass both the project scan and the task checks. On a green baseline, self-upgrade returns `blocked` before model dispatch unless the scan shows a measurable objective and a separate regression check. Running `--self-upgrade --merge-branch main --every 15m` from the source checkout being upgraded reloads that runtime each cycle.
-- Self-upgrade requires passing factory verification and independent review, then a repeatable improvement in two clean baseline trials and two candidate trials. Existing checks and evaluator inputs must be preserved. An explicit benchmark supplied via `--verify` must write one complete stdout line such as `00BOT_METRICS {"workloadId":"login","tasks":10,"passed":10,"totalTokens":1200,"costUsd":0.04,"durationMs":3000}`. Use the same workload and fields across trials, with an independent regression check. `totalTokens`, `costUsd`, and `durationMs` are optional. Approval requires a reproducible check fix, more passed tasks, fewer tokens, or lower cost, with no measured regression. Duration is informational.
+- Self-upgrade requires passing factory verification and independent review, then a repeatable improvement in two clean baseline trials and two candidate trials. Existing checks and evaluator inputs must be preserved. An explicit benchmark supplied via `--verify` (for example `python3 scripts/factory_benchmark.py`) must write one complete stdout line such as `00BOT_METRICS {"workloadId":"login","tasks":10,"passed":10,"totalTokens":1200,"costUsd":0.04,"durationMs":3000}`. Optional `"toleranceRatio"` (`0.0`–`0.5`) or `--tolerance-ratio` bounds acceptable token/cost sampling jitter while requiring significant improvement beyond the noise band. Use the same workload and fields across trials, with an independent regression check. `totalTokens`, `costUsd`, and `durationMs` are optional. Approval requires a reproducible check fix, more passed tasks, fewer tokens, or lower cost, with no measured regression. Duration is informational.
 
 ### Deliver a reviewed candidate
 
@@ -161,7 +170,7 @@ Use `--no-optimize-context` to turn off adaptive prompt compaction and `--no-reu
   --deploy-local --health 'node --test' --release-local
 ```
 
-`evolve` accepts the same delivery options to deliver a successful candidate in its cycle. Check out the named local branch with a clean working tree at the recorded base and keep the reviewed `00bot/<run-id>` branch at its recorded commit. Delivery fast-forwards only. `--deploy-local` stores a versioned snapshot, and any `--health` commands run against its copy before activation. `--release-local` stores a commit-addressed archive. Rerun `deliver` for the same run and branch to resume from its receipt. Local delivery records remain under `ZEROBOT_HOME`.
+`evolve` accepts the same delivery options to deliver a successful candidate in its cycle. Check out the named local branch with a clean working tree at the recorded base and keep the reviewed `00bot/<run-id>` branch at its recorded commit. By default, delivery fast-forwards only; pass `--rebase` to rebase onto an advanced target branch inside an isolated worktree, re-run verification checks, and ignore untracked `.00bot/queue/` files. `--deploy-local` stores a versioned snapshot, and any `--health` commands run against its copy before activation. `--release-local` stores a commit-addressed archive. Rerun `deliver` for the same run and branch to resume from its receipt. Local delivery records remain under `ZEROBOT_HOME`.
 
 External promotion requires `--deploy-local --release-local --delivery-adapter NAME --target NAME` and a verified local snapshot. Install the executable on an absolute `PATH` entry outside the project and its state directory. The adapter receives `<stage> --target NAME --artifact PATH --sha256 DIGEST --run RUN_ID` and on success prints one JSON object to stdout with `ok: true`, `stage`, `target`, `runId`, `sha256`, and a short `anchor` identifier. The stages are `deploy`, `health`, and `publish`. Failed or interrupted health triggers `rollback`.
 

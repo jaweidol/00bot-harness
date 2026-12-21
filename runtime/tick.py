@@ -25,7 +25,7 @@ def run_tick(
     if not workspace.is_dir():
         raise ValueError("--workspace must name an existing project directory")
     runner = agent_runners.validate_runner(runner)
-    limits = ("max_rounds", "max_minutes", "runner_timeout", "budget_usd")
+    limits = ("max_rounds", "max_minutes", "runner_timeout", "budget_usd", "max_tokens")
     autopilot.validate_limits(runner, **{key: options[key] for key in limits if key in options})
     if factory:
         from factory import run_factory, validate_factory_options

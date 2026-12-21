@@ -17,6 +17,7 @@ else:
     from factory_routing import PromptContext, compact_feedback
 
 MAX_TASKS = 12
+MAX_OWNED_PATHS = 32
 MAX_PLAN_CHARS = 12_000
 MAX_FILES = 50_000
 MAX_DEBT_SAMPLE = 128
@@ -141,8 +142,9 @@ def planning_prompt(
         "and response types, validation and error states. Cover acceptance and regression testing. "
         f"Plan 1–{MAX_TASKS} tasks. Give each a unique lowercase kebab-case id starting with a letter, "
         "up to 64 characters. List only direct prerequisite task ids in dependsOn, without cycles. "
-        "Keep independent tasks parallel with disjoint file ownership. Order shared contracts before "
-        "their consumers. Use plain text. Omit commands and extra fields. The host owns verification."
+        "Keep independent tasks parallel with disjoint file ownership (optionally declare ownedPaths per task). "
+        "Order shared contracts before their consumers. Use plain text. Omit commands and extra fields. "
+        "The host owns verification."
         + capsule + "\n"
         + payload
     )
@@ -162,6 +164,35 @@ def _task_id(value: object, field: str) -> str:
     return value
 
 
+def _owned_paths(value: object, field: str) -> list[str]:
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_OWNED_PATHS:
+        raise ValueError(f"{field}: expected 1 to {MAX_OWNED_PATHS} repository-relative paths")
+    paths = []
+    seen = set()
+    for index, item in enumerate(value):
+        sub = f"{field}[{index}]"
+        raw = _text(item, sub)
+        if re.search(r"^(?:/|~|[A-Za-z]:)|(?:^|/)\.\.(?:/|$)|[\\\x00\r\n*?\[]", raw):
+            raise ValueError(f"{sub}: expected a normalized repository-relative file or directory path")
+        normalized = raw.removeprefix("./").rstrip("/")
+        if not normalized or normalized == "." or EXCLUDED_PATH.search(normalized):
+            raise ValueError(f"{sub}: invalid or excluded owned path")
+        if normalized in seen:
+            raise ValueError(f"{sub}: duplicate owned path")
+        seen.add(normalized)
+        paths.append(normalized)
+    return paths
+
+
+def paths_overlap(left: str, right: str) -> bool:
+    return left == right or left.startswith(f"{right}/") or right.startswith(f"{left}/")
+
+
+def path_within_owned(changed_path: str, owned_paths: list[str]) -> bool:
+    clean = changed_path.removeprefix("./").strip("/")
+    return any(clean == owned or clean.startswith(f"{owned}/") for owned in owned_paths)
+
+
 def validate_plan(value: dict) -> dict:
     """Normalize a plan into a new object and reject unknown fields and invalid dependencies."""
     if not isinstance(value, dict) or set(value) != {"requirements", "architecture", "tasks"}:
@@ -176,10 +207,12 @@ def validate_plan(value: dict) -> dict:
         raise ValueError(f"tasks: expected 1 to {MAX_TASKS} tasks")
     tasks = []
     graph = {}
+    required_task_keys = {"id", "role", "goal", "dependsOn"}
+    allowed_task_keys = {*required_task_keys, "ownedPaths"}
     for index, task in enumerate(value["tasks"]):
         field = f"tasks[{index}]"
-        if not isinstance(task, dict) or set(task) != {"id", "role", "goal", "dependsOn"}:
-            raise ValueError(f"{field}: expected exactly id, role, goal and dependsOn")
+        if not isinstance(task, dict) or not (required_task_keys <= set(task) <= allowed_task_keys):
+            raise ValueError(f"{field}: expected id, role, goal, dependsOn and optional ownedPaths")
         identifier = _task_id(task["id"], f"{field}.id")
         if identifier in graph:
             raise ValueError(f"{field}.id: duplicate task id")
@@ -191,12 +224,15 @@ def validate_plan(value: dict) -> dict:
         if len(set(dependencies)) != len(dependencies):
             raise ValueError(f"{field}.dependsOn: duplicate dependency")
         graph[identifier] = dependencies
-        tasks.append({
+        normalized_task = {
             "id": identifier,
             "role": _text(task["role"], f"{field}.role"),
             "goal": _text(task["goal"], f"{field}.goal"),
             "dependsOn": dependencies,
-        })
+        }
+        if "ownedPaths" in task:
+            normalized_task["ownedPaths"] = _owned_paths(task["ownedPaths"], f"{field}.ownedPaths")
+        tasks.append(normalized_task)
     for identifier, dependencies in graph.items():
         if set(dependencies) - graph.keys():
             raise ValueError(f"{identifier}.dependsOn: unknown dependency")
@@ -216,3 +252,19 @@ def ready_tasks(plan: dict, completed: set[str]) -> list[dict]:
         task for task in plan["tasks"]
         if task["id"] not in completed and completed.issuperset(task["dependsOn"])
     ]
+
+
+def select_non_conflicting_batch(ready: list[dict], limit: int) -> list[dict]:
+    """Pick up to `limit` ready tasks while deferring sibling tasks whose declared ownedPaths overlap."""
+    selected: list[dict] = []
+    claimed_paths: list[str] = []
+    for candidate in ready:
+        if len(selected) >= limit:
+            break
+        owned = candidate.get("ownedPaths")
+        if owned and claimed_paths and any(paths_overlap(path, existing) for path in owned for existing in claimed_paths):
+            continue
+        selected.append(candidate)
+        if owned:
+            claimed_paths.extend(owned)
+    return selected or ready[:1]

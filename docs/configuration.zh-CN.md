@@ -69,7 +69,7 @@ export ZEROBOT_DATA_DIR="$HOME/.00bot/data"
 }
 ```
 
-队列中的任务 `id` 必须唯一，同一任务内的验证步骤 ID 也必须唯一。每条命令写成独立的 `argv` 数组。`cwd` 使用相对于本次 worktree 的路径，且必须位于其中。每步默认超时 300 秒，上限 1800 秒。字段定义见[队列 Schema](../schemas/autopilot-queue-item.schema.json)。
+队列中的任务 `id` 必须唯一，同一任务内的验证步骤 ID 也必须唯一。可选字段 `dependsOn`（前置队列任务 ID 数组）、`ownedPaths`（仓库相对路径所有权范围）与 `origin`（`manual`、`audit-bugs`、`self-upgrade`、`postmortem`）用于编排无环依赖关系；也可使用 `00bot audit bugs --enqueue` 将静态缺陷候选自动转为队列任务。每条命令写成独立的 `argv` 数组。`cwd` 使用相对于本次 worktree 的路径，且必须位于其中。每步默认超时 300 秒，上限 1800 秒。字段定义见[队列 Schema](../schemas/autopilot-queue-item.schema.json)。
 
 按需选择一条命令，依次为单次检查、处理一项任务、本地轮询直至按 Ctrl+C 或发现停止文件。请把示例中的 `gpt-6.3-astra` 换成 Codex CLI 已配置的模型 ID。
 
@@ -103,7 +103,7 @@ export ZEROBOT_DATA_DIR="$HOME/.00bot/data"
 | `--base HEAD` | 默认从 `HEAD` 对应的提交开始，也可指定其他提交或 Git 引用。 |
 | `--runner claude` 或 `--runner codex` | 默认使用 Claude。`--model NAME` 设置所有角色的模型，`--planner-model NAME` 和 `--reviewer-model NAME` 分别覆盖规划和审查模型。 |
 | `--verify 'node --test test.js'` | 每次传入一条命令，解析成 argv 后直接执行。项目已有 UI 测试脚本时，可再加 `--verify 'pnpm test:ui'`。省略 `--verify` 时沿用 Autopilot 的自动检测。完整运行需要至少一项检查。 |
-| `--jobs 2`、`--max-iterations 3` | 默认同时执行 2 项开发任务（范围 1–4），总共最多迭代 3 轮（范围 1–10），包含首次规划。 |
+| `--jobs 2`、`--max-iterations 3` | 默认同时执行 2 项开发任务（范围 1–8），总共最多迭代 3 轮（范围 1–10），包含首次规划。子任务可声明 `ownedPaths` 以自动错开重叠路径并拦截越界修改。 |
 | `--max-minutes 30`、`--runner-timeout 900` | 默认整次运行限时 30 分钟，每次调用执行器限时 900 秒。 |
 | `--planner-timeout 600`、`--reviewer-timeout 600` | 可选，分别限制每次规划和评审调用的秒数。两者默认等于 `--runner-timeout`，因此开发任务可以保留比规划和评审更长的时限。`tick --factory`、`ui` 和 `evolve` 同样支持。 |
 | `--no-direct-fix` | 默认情况下，检查失败后会把失败信息直接交给一个修复开发任务，不重新规划；只有该修复仍失败、评审驳回或合并冲突时才再次调用规划。此选项恢复为每次检查失败后都重新规划。 |
@@ -111,6 +111,7 @@ export ZEROBOT_DATA_DIR="$HOME/.00bot/data"
 | `--parallel-checks` | 可选。在同一检出目录中同时运行各 `--verify` 步骤，最多 4 个。仅在各步骤不写入相同文件时使用。 |
 | `--verify-timeout 300` | 每个验证步骤默认限时 300 秒，最多 1800 秒。 |
 | `--budget-usd 2` | 可选的美元预算，仅 Claude 支持。规划、开发和审查共用整次运行的预算，并行任务分摊剩余额度。正在执行的请求可能超出按上报费用计算的余额。 |
+| `--max-tokens 50000` | 可选的宿主侧总 Token 硬上限，适用于所有执行器（含 Claude 与 Codex）。 |
 | `--keep-failed` | 运行失败时保留集成工作树和分支，供排查。 |
 | `--resume RUN_ID` | 复用同一目标的早先运行（例如 `--plan-only` 运行，或规划后超时的运行）已保存的计划，跳过规划调用。 |
 | `--json` | 查看运行结果和跨角色、跨轮次汇总的 `usage`。成功后根据 `branch` 和 `candidateCommit` 在本地审阅改动。 |
@@ -127,6 +128,14 @@ JSON 摘要中的 `record` 指向 `$ZEROBOT_HOME/projects/<key>/runs/<run-id>/ru
 ```
 
 `00bot stats` 汇总运行记录：收敛的构建运行数、收敛耗时中位数、未产出结果的运行所耗分钟数、失败类别以及各阶段耗时。可将其作为工厂改动前后的基准。
+
+### 验收草稿
+
+```sh
+00bot acceptance draft --version v1.1.0 --run
+```
+
+读取该版本产品需求文档中的 `## requirement-id` 小节，将每条需求关联到 Python（`unittest`）与 JavaScript/TypeScript（`vitest` / `node --test`）测试；加上 `--run` 时运行这些测试，并写出 `.factgate/acceptance/<version>/evidence.draft.json` 和 `draft-report.md`。关联来源依次为 `.factgate/acceptance/<version>/map.json`、测试文档字符串或注释中的 `Covers: requirement-id` 行，以及需求 id 中的词出现在测试名中时给出的未确认建议。没有关联测试的需求标记为 `blocked`。当所有用例均通过后，可执行 `00bot acceptance promote --version v1.1.0` 将草稿晋升为正式 `evidence.json` 并更新版本记录。
 
 ```sh
 00bot tick --factory --workspace . --runner codex --every 15m
@@ -150,9 +159,9 @@ JSON 摘要中的 `record` 指向 `$ZEROBOT_HOME/projects/<key>/runs/<run-id>/ru
 `evolve` 默认使用 Codex，支持工厂的执行器、模型、验证、并行数、迭代轮次、超时和 Claude 预算参数。默认执行一轮。指定 `--every 15m` 后在前台重复运行，省略 `--cycles N` 时持续运行。时限和预算按轮计算。可以按 Ctrl+C 或用项目暂停控制停止。
 
 - 每轮在干净的工作树中验证已提交版本。失败须在第二个全新工作树中复现，才会生成修复需求。需求按提交、验证命令和失败签名去重。遇到环境问题或复现结果不一致时返回 `inconclusive`。
-- 检查通过时，普通迭代可处理下一项人工加入的队列任务。`--scan-only` 在验证后结束。`--self-upgrade` 需要已有提交的 `00bot-harness` 仓库，检查通过时会依据近期本地工厂运行历史提出改进。
+- 检查通过时，普通迭代可处理下一项人工加入的队列任务（队列为空时加 `--feed-bugs` 可主动扫描已提交代码中的静态缺陷候选）。`--scan-only` 在验证后结束。`--self-upgrade` 需要已有提交的 `00bot-harness` 仓库，检查通过时会依据近期本地工厂运行历史与项目级复盘经验（Post-Mortem）提出改进。
 - 队列候选要同时通过巡检和任务检查。基线全绿时，自升级会先确认有可改善的基准指标和独立回归检查，缺少这些证据会在调用模型前返回 `blocked`。从被升级的源码目录运行 `--self-upgrade --merge-branch main --every 15m` 时，每轮重新加载该目录的运行时代码。
-- 自升级须通过工厂验证和独立审查，并在两个基线试验和两个候选试验中验证可复现的改进，每次使用干净工作树。现有检查和评测输入须保留。经 `--verify` 显式传入的基准测试须在标准输出写一整行，例如 `00BOT_METRICS {"workloadId":"login","tasks":10,"passed":10,"totalTokens":1200,"costUsd":0.04,"durationMs":3000}`。各次试验须使用相同工作负载和字段，并另设独立回归检查。`totalTokens`、`costUsd` 和 `durationMs` 可省略。审批要求可复现地修复检查失败、通过更多任务、减少 Token 用量或降低成本，同时其他测量项无回归。耗时仅供参考。
+- 自升级须通过工厂验证和独立审查，并在两个基线试验和两个候选试验中验证可复现的改进，每次使用干净工作树。现有检查和评测输入须保留。经 `--verify` 显式传入的基准测试（例如 `python3 scripts/factory_benchmark.py`）须在标准输出写一整行，例如 `00BOT_METRICS {"workloadId":"login","tasks":10,"passed":10,"totalTokens":1200,"costUsd":0.04,"durationMs":3000}`。可选 `"toleranceRatio"`（`0.0`–`0.5`）或 `--tolerance-ratio` 用于限定 Token/费用波动容差带并要求超出噪声带的显著改进。各次试验须使用相同工作负载和字段，并另设独立回归检查。`totalTokens`、`costUsd` 和 `durationMs` 可省略。审批要求可复现地修复检查失败、通过更多任务、减少 Token 用量或降低成本，同时其他测量项无回归。耗时仅供参考。
 
 ### 交付已审查的候选版本
 
@@ -161,7 +170,7 @@ JSON 摘要中的 `record` 指向 `$ZEROBOT_HOME/projects/<key>/runs/<run-id>/ru
   --deploy-local --health 'node --test' --release-local
 ```
 
-`evolve` 支持相同的交付参数，可在当轮候选版本通过后交付。先检出指定的本地分支，使其处于记录的基线提交并保持工作树干净，同时保留指向已审查提交的 `00bot/<run-id>` 分支。交付只允许快进。`--deploy-local` 保存按提交编号的快照，`--health` 指定的检查在快照副本上执行，通过后再启用。`--release-local` 保存按提交编号的归档。用同一运行和分支重新执行 `deliver`，即可按回执恢复。本地交付记录保存在 `ZEROBOT_HOME` 下。
+`evolve` 支持相同的交付参数，可在当轮候选版本通过后交付。先检出指定的本地分支，使其处于记录的基线提交并保持工作树干净，同时保留指向已审查提交的 `00bot/<run-id>` 分支。默认交付只允许快进；加上 `--rebase` 后可在隔离工作树中自动变基到前进后的目标分支、重跑验证检查，并允许工作区存在未跟踪的 `.00bot/queue/` 文件。`--deploy-local` 保存按提交编号的快照，`--health` 指定的检查在快照副本上执行，通过后再启用。`--release-local` 保存按提交编号的归档。用同一运行和分支重新执行 `deliver`，即可按回执恢复。本地交付记录保存在 `ZEROBOT_HOME` 下。
 
 外部交付需要 `--deploy-local --release-local --delivery-adapter NAME --target NAME` 和已验证的本地快照。将适配器可执行文件安装在项目及其状态目录之外，并使用绝对路径加入 `PATH`。适配器接收 `<stage> --target NAME --artifact PATH --sha256 DIGEST --run RUN_ID`，成功时在标准输出写一个 JSON 对象，包含 `ok: true`、`stage`、`target`、`runId`、`sha256` 和简短的 `anchor` 标识。正常阶段依次为 `deploy`、`health` 和 `publish`。健康检查失败或中断会触发 `rollback`。
 

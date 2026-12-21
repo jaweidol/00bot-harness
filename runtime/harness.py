@@ -1399,6 +1399,7 @@ def _delivery_options(args: argparse.Namespace) -> Dict[str, Any]:
         "delivery_adapter": args.delivery_adapter,
         "target": args.target,
         "verify_timeout": args.verify_timeout,
+        "rebase": getattr(args, "rebase", False),
     }
 
 
@@ -1499,6 +1500,10 @@ def _main(argv: List[str]) -> int:
     p_evolve.add_argument("--scan-only", action="store_true", help="Inspect the project and report findings only")
     p_evolve.add_argument("--cycles", type=int, metavar="N", help="Limit the number of foreground cycles")
     p_evolve.add_argument("--self-upgrade", action="store_true", help="Use factory run history to improve 00bot itself")
+    p_evolve.add_argument("--feed-bugs", action="store_true",
+                          help="Proactively scan committed code with audit bugs when tests pass and the queue is empty")
+    p_evolve.add_argument("--tolerance-ratio", type=float, default=0.0, metavar="RATIO",
+                          help="Relative benchmark jitter tolerance 0.0-0.5 for --self-upgrade evaluation (default: 0.0)")
     p_deliver = sub.add_parser(
         "deliver", allow_abbrev=False, help="Deliver a reviewed factory candidate to a named local branch",
     )
@@ -1514,12 +1519,20 @@ def _main(argv: List[str]) -> int:
         command.add_argument("--delivery-adapter", default="", metavar="NAME",
                              help="Invoke the named delivery adapter for --target")
         command.add_argument("--target", default="", metavar="NAME", help="Target for the selected delivery adapter")
+        command.add_argument("--rebase", action="store_true",
+                             help="Rebase candidate onto moved target branch in an isolated worktree and ignore untracked .00bot/queue")
     p_ui = sub.add_parser("ui", help="Serve the local software factory console for trusted Git projects")
     p_ui.add_argument("--port", type=int, default=8765, help="Local port (default 8765, 0 for a free port)")
     p_ui.add_argument("--workspace", action="append", help="Git project root, repeat for more projects (default: .)")
     p_factory.add_argument("--plan-only", action="store_true", help="Return the project plan after read-only analysis")
     p_factory.add_argument("--resume", metavar="RUN_ID", default=None,
                            help="Reuse the saved plan of an earlier run with the same goal and skip the planner")
+    p_accept = sub.add_parser("acceptance", help="Draft or promote FactGate acceptance evidence from requirement ids and test runs")
+    p_accept.add_argument("action", choices=["draft", "promote"])
+    p_accept.add_argument("--workspace", default=".", help="Project root (default: .)")
+    p_accept.add_argument("--version", required=True, help="FactGate version such as v1.1.0")
+    p_accept.add_argument("--run", action="store_true", help="Run the linked Python and JS/TS tests and record their results")
+    p_accept.add_argument("--tests", default="tests/python", help="Test folder to scan (default: tests/python)")
     p_stats = sub.add_parser("stats", help="Summarize factory run outcomes, failure reasons and time per stage")
     p_stats.add_argument("--workspace", default=".", help="Git project root (default: .)")
     p_stats.add_argument("--all-projects", action="store_true", help="Include every project under ZEROBOT_HOME")
@@ -1542,7 +1555,7 @@ def _main(argv: List[str]) -> int:
     p_tick.add_argument("--repair-run", action="store_true",
                         help="After queued work, opt into targeted and regression checks via gate repair run")
     for command in (p_factory, p_tick, p_ui, p_evolve):
-        command.add_argument("--jobs", type=int, help="Parallel factory builders, 1-4 (default: 2)")
+        command.add_argument("--jobs", type=int, help="Parallel factory builders, 1-8 (default: 2)")
         command.add_argument("--planner-model", help="Override the model for read-only planning")
         command.add_argument("--reviewer-model", help="Override the model for independent review")
         command.add_argument("--planner-timeout", type=float,
@@ -1577,6 +1590,7 @@ def _main(argv: List[str]) -> int:
         command.add_argument("--max-minutes", type=float, default=30.0, help="Wall-clock limit per run (default: 30)")
         command.add_argument("--runner-timeout", type=float, default=900.0, help="Seconds per runner call, max 3600 (default: 900)")
         command.add_argument("--budget-usd", type=float, help="Per-run spend cap for Claude")
+        command.add_argument("--max-tokens", type=int, default=None, help="Universal host-enforced total token cap across runners")
         command.add_argument("--model", default="", help="Optional model override passed to the runner")
 
     p_schedule = sub.add_parser("schedule", help="Print a scheduler template for 00bot tick")
@@ -1620,23 +1634,26 @@ def _main(argv: List[str]) -> int:
     # audit (00bot-audit & 00bot-copy routing + deterministic stdlib probes)
     p_audit = sub.add_parser(
         "audit",
-        help="Run read-only bug discovery, governance checks, artifact probing, or prose-tone review",
+        help="Run read-only bug discovery, visual review checks, governance, artifact or tone audits",
     )
     p_audit.add_argument(
         "action",
         nargs="?",
         default="menu",
-        choices=["menu", "bugs", "governance", "artifacts", "tone"],
-        help="Audit action: menu (default), bugs (Python, JS, TS), governance, artifacts, or tone",
+        choices=["menu", "bugs", *audit_bridge.IMAGE_AUDITS, "governance", "artifacts", "tone"],
+        help="Default: menu. Image modes prepare or validate a visual review, not model inference",
     )
     p_audit.add_argument("--workspace", default=".", help="Target project workspace directory (default: .)")
     p_audit.add_argument(
         "--target",
         default=".",
-        help="File or directory relative to --workspace for bugs or tone",
+        help="Workspace-relative source, prose or image path (PNG, JPEG or WebP)",
     )
+    p_audit.add_argument("--before", help="Image-compare: original workspace-relative image; --target is the edit")
+    p_audit.add_argument("--review-stdin", action="store_true", help="Image modes: validate the completed review object from stdin (JSON)")
     p_audit.add_argument("--diff-base", help="Bugs: scan changed files relative to a local Git ref, including untracked sources")
     p_audit.add_argument("--fail-on-findings", action="store_true", help="Bugs: exit 1 on static candidates (default: report only)")
+    p_audit.add_argument("--enqueue", action="store_true", help="Bugs: materialize top static findings into .00bot/queue/*.json tickets")
     p_audit.add_argument(
         "--compare-json",
         default="",
@@ -1827,6 +1844,15 @@ def _main(argv: List[str]) -> int:
         emit(packet)
         return 0
 
+    if args.cmd == "acceptance":
+        import acceptance_draft
+        if args.action == "promote":
+            res = acceptance_draft.promote(Path(args.workspace).resolve(), args.version)
+        else:
+            res = acceptance_draft.draft(Path(args.workspace).resolve(), args.version, run=args.run, tests=args.tests)
+        emit(res)
+        return 0
+
     if args.cmd == "stats":
         import factory_telemetry
         if args.last is not None and args.last < 1:
@@ -1852,6 +1878,8 @@ def _main(argv: List[str]) -> int:
             runner_timeout=args.runner_timeout,
             budget_usd=args.budget_usd,
         )
+        if args.max_tokens is not None:
+            options["max_tokens"] = args.max_tokens
         if args.cmd in ("factory", "tick", "ui", "evolve"):
             for name in ("jobs", "planner_model", "reviewer_model", "core_model", "fast_model",
                          "optimize_context", "reuse_lessons", "route_skills", "planner_timeout", "reviewer_timeout",
@@ -1862,7 +1890,8 @@ def _main(argv: List[str]) -> int:
         if args.cmd == "evolve":
             import factory_evolution
             return factory_evolution.run_foreground(
-                scan_only=args.scan_only, self_upgrade=args.self_upgrade, every=args.every, cycles=args.cycles,
+                scan_only=args.scan_only, self_upgrade=args.self_upgrade, feed_bugs=args.feed_bugs,
+                tolerance_ratio=args.tolerance_ratio, every=args.every, cycles=args.cycles,
                 verify=args.verify, **_delivery_options(args), **options,
             )
         if args.cmd == "ui":
@@ -1941,6 +1970,21 @@ def _main(argv: List[str]) -> int:
         return 0
 
     if args.cmd == "audit":
+        if args.action in audit_bridge.IMAGE_AUDITS:
+            try:
+                if args.diff_base is not None or args.fail_on_findings or args.compare_json or args.artifact_dir:
+                    raise ValueError("Bug, tone and artifact options are not valid for image review")
+                res = audit_bridge.run_image_audit(
+                    Path(args.workspace), target=args.target, mode=args.action, before=args.before,
+                    review_stream=sys.stdin.buffer if args.review_stdin else None,
+                )
+            except ValueError as exc:
+                emit({"kind": "00bot-audit/image-report", "ok": False, "outcome": "error", "error": str(exc)})
+                return 2
+            emit(res)
+            return {"pass": 0, "fail": 1}.get(res["outcome"], 2)
+        if args.before is not None or args.review_stdin:
+            p_audit.error("--before and --review-stdin require an image audit")
         ws = Path(args.workspace).resolve()
         if args.action == "bugs":
             try:
@@ -1948,6 +1992,9 @@ def _main(argv: List[str]) -> int:
                     ws, target=args.target, diff_base=args.diff_base, max_files=args.max_files,
                     max_depth=args.max_depth, timeout_seconds=args.timeout, top_n=args.top,
                 )
+                if args.enqueue and res.get("ok"):
+                    import factory_backlog
+                    res["enqueued"] = factory_backlog.enqueue_static_bugs(ws, max_items=min(args.top, 10))
             except ValueError as exc:
                 emit({"kind": "00bot-audit/bug-report", "ok": False, "outcome": "error", "error": str(exc)})
                 return 2
@@ -1955,8 +2002,8 @@ def _main(argv: List[str]) -> int:
             if not res["ok"]:
                 return 2
             return 1 if args.fail_on_findings and res["total"] else 0
-        if args.diff_base is not None or args.fail_on_findings:
-            p_audit.error("--diff-base and --fail-on-findings require audit bugs")
+        if args.diff_base is not None or args.fail_on_findings or args.enqueue:
+            p_audit.error("--diff-base, --fail-on-findings and --enqueue require audit bugs")
         if args.action == "menu":
             res = audit_bridge.build_audit_menu(ws)
             emit(res)

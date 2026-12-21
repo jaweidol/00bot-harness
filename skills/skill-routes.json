@@ -26,6 +26,35 @@
         "查bug",
         "排查缺陷",
         "找缺陷",
+        "visual qa",
+        "image quality",
+        "extra hands",
+        "extra fingers",
+        "head to body ratio",
+        "head-to-body ratio",
+        "image physics",
+        "text orientation",
+        "compare image edits",
+        "图片质检",
+        "生成前防错",
+        "图片质量检查",
+        "检查图片",
+        "检查这张图",
+        "多余的手",
+        "多余手",
+        "多出来的手",
+        "多了一只手",
+        "手部归属",
+        "前臂分叉",
+        "手指畸形",
+        "头身比例",
+        "头肩比例",
+        "图片穿模",
+        "图片透视",
+        "表格方向",
+        "纸张方向",
+        "图中文字方向",
+        "修图前后",
         "code review",
         "repository health",
         "inspect repository",
@@ -122,6 +151,46 @@
           "priority": 90
         },
         {
+          "id": "image",
+          "aliases": ["image", "visual qa", "图片质检", "图片质量检查"],
+          "triggers": ["image quality", "检查图片", "检查这张图", "生成前防错"],
+          "references": ["skills/00bot-audit/references/image-quality.md"],
+          "mode": "read-only",
+          "priority": 75
+        },
+        {
+          "id": "anatomy",
+          "aliases": ["anatomy", "extra hands", "extra fingers", "多余的手", "多余手", "多出来的手", "多了一只手", "头身比例", "头肩比例", "手指畸形", "手部归属"],
+          "triggers": ["head to body ratio", "head-to-body ratio", "hand anatomy", "人体结构", "前臂分叉"],
+          "references": ["skills/00bot-audit/references/image-quality.md"],
+          "mode": "read-only",
+          "priority": 95
+        },
+        {
+          "id": "physics",
+          "aliases": ["physics", "穿模", "空间透视", "物理关系"],
+          "triggers": ["image physics", "图片透视", "接触阴影", "物体悬空"],
+          "references": ["skills/00bot-audit/references/image-quality.md"],
+          "mode": "read-only",
+          "priority": 95
+        },
+        {
+          "id": "image-text",
+          "aliases": ["image-text", "text orientation", "表格方向", "文字方向", "纸张方向"],
+          "triggers": ["reading direction", "图中文字", "表头倒置", "阅读方向"],
+          "references": ["skills/00bot-audit/references/image-quality.md"],
+          "mode": "read-only",
+          "priority": 95
+        },
+        {
+          "id": "image-compare",
+          "aliases": ["image-compare", "compare image edits", "修图前后"],
+          "triggers": ["before and after", "修图前后对比", "修图验收"],
+          "references": ["skills/00bot-audit/references/image-quality.md"],
+          "mode": "read-only",
+          "priority": 100
+        },
+        {
           "id": "design-docs",
           "aliases": ["design-docs", "product docs", "设计文档", "产品规范"],
           "triggers": ["DESIGN.json", "DESIGN.md", "PRODUCT.md", "design token documentation"],
@@ -209,12 +278,20 @@
         "compliance wording",
         "prose tone",
         "tone check",
+    "collaboration messages",
+    "status report writing",
+    "handoff text",
+    "distill agent output rules",
         "文案",
         "润色",
         "改写",
         "去AI味",
         "文风体检",
-        "合规表述"
+    "合规表述",
+    "协作消息",
+    "状态报告",
+    "交接文本",
+    "文本蒸馏"
       ],
       "routes": [
         {
@@ -258,6 +335,32 @@
           "priority": 85
         },
         {
+      "id": "collaboration",
+      "aliases": [
+        "collaboration",
+        "status",
+        "handoff",
+        "协作",
+        "状态报告",
+        "交接"
+      ],
+      "triggers": [
+        "status update writing",
+        "handoff explanation",
+        "agent output rules",
+        "collaboration message distillation",
+        "协作文本蒸馏",
+        "生成文本规则",
+        "阻塞说明",
+        "人工介入请求"
+      ],
+      "references": [
+        "skills/00bot-copy/references/collaboration-messages.md"
+      ],
+      "mode": "read-only",
+      "priority": 82
+    },
+    {
           "id": "rules",
           "aliases": ["rules", "COPY_RULES", "规则"],
           "triggers": ["compliance playbook", "tone guide", "合规清单", "语气清单"],

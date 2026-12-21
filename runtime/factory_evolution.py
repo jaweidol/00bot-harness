@@ -15,6 +15,7 @@ from typing import Optional
 import autopilot
 import autopilot_state as state
 import factory
+import factory_backlog
 import factory_delivery as local
 import factory_discovery as discovery
 import factory_evaluation as evaluation
@@ -49,6 +50,7 @@ class Delivery:
     adapter: str
     target: str
     timeout: float
+    rebase: bool = False
 
     def validate(self, workspace: Path, scan_only: bool) -> None:
         if self.branch:
@@ -132,7 +134,7 @@ class Cycle:
         try:
             self.report["delivery"] = local.deliver(
                 self.workspace, run_id, branch=plan.branch, deploy=plan.deploy, release=plan.release,
-                health=plan.health, timeout=plan.timeout, _lock_held=True,
+                health=plan.health, timeout=plan.timeout, rebase=plan.rebase, _lock_held=True,
             )
             if plan.adapter:
                 import delivery_adapter
@@ -154,14 +156,16 @@ class Cycle:
         state.write_json_atomic(self.pending, {})
         return self.finish("published" if plan.adapter else "delivered")
 
-    def execute(self, scan_only: bool, self_upgrade: bool, options: dict) -> dict:
+    def execute(self, scan_only: bool, self_upgrade: bool, options: dict, *, feed_bugs: bool = False,
+                tolerance_ratio: float = 0.0) -> dict:
         workspace = self.workspace
         runner = options.setdefault("runner", "codex")
         factory.validate_factory_options(runner, options.get("jobs", 2))
         minutes = options.get("max_minutes", 30)
         timeout = self.delivery.timeout
         autopilot.validate_limits(runner, options.get("max_rounds", 3), minutes,
-                                  options.get("runner_timeout", 900), options.get("budget_usd"))
+                                  options.get("runner_timeout", 900), options.get("budget_usd"),
+                                  max_tokens=options.get("max_tokens"))
         deadline = time.monotonic() + minutes * 60
         base = state.resolve_base(workspace, "HEAD")
         self.report.update(baseCommit=base, selfUpgrade=self_upgrade)
@@ -178,7 +182,8 @@ class Cycle:
             if pending:
                 return self.deliver(pending.get("runId", ""))
             branch = state.git(workspace, ["symbolic-ref", "--quiet", "HEAD"], check=False).stdout.strip()
-            if branch != f"refs/heads/{self.delivery.branch}" or state.main_tree_dirty(workspace):
+            dirty = local.has_blocking_dirty_tree(workspace, allow_untracked_queue=self.delivery.rebase)
+            if branch != f"refs/heads/{self.delivery.branch}" or dirty:
                 return self.finish("refused", "Check out the requested --merge-branch with a clean working tree.")
 
         self.save("scanning")
@@ -200,6 +205,12 @@ class Cycle:
             item = discovery.verified_item(workspace, item, verify, timeout)
         else:
             item = assessment["item"] if self_upgrade else work_queue.select_item(work_queue.load_queue(workspace), history)
+            if not item and not self_upgrade and feed_bugs:
+                bug_items = factory_backlog.discover_static_bugs(
+                    workspace, base_commit=base, verify=verify, verify_timeout=timeout,
+                )
+                self.report["bugFeed"] = {"candidates": len(bug_items)}
+                item = work_queue.select_item(bug_items, history)
             if not item:
                 return self.finish("clean", assessment["reason"] if self_upgrade else scan["reason"])
             if self_upgrade and not evaluation.benchmark_ready(scan):
@@ -234,7 +245,7 @@ class Cycle:
             else:
                 comparison = evaluation.evaluate_candidate(
                     workspace, base, result["candidateCommit"], verify=verify,
-                    verify_timeout=timeout, max_minutes=remaining,
+                    verify_timeout=timeout, max_minutes=remaining, tolerance_ratio=tolerance_ratio,
                 )
                 path = reports._local(self.project, "runs", result["runId"], "evaluation.json")
                 state.write_json_atomic(path, comparison)
@@ -251,6 +262,7 @@ class Cycle:
 
 def run_cycle(
     workspace: Path, *, scan_only: bool = False, self_upgrade: bool = False,
+    feed_bugs: bool = False, rebase: bool = False, tolerance_ratio: float = 0.0,
     merge_branch: str = "", deploy_local: bool = False, release_local: bool = False,
     health: Optional[list[str]] = None, delivery_adapter: str = "", target: str = "",
     every: Optional[str] = None, again: bool = False, delivery_run_id: Optional[str] = None,
@@ -264,7 +276,7 @@ def run_cycle(
         ]).stdout.strip()).resolve() != workspace:
             raise ValueError("--workspace must be the Git project root")
         delivery = Delivery(merge_branch, deploy_local, release_local, health or [], delivery_adapter, target,
-                            options.get("verify_timeout", 300))
+                            options.get("verify_timeout", 300), rebase=rebase)
         delivery.validate(workspace, scan_only)
         cycle = Cycle(workspace, delivery, every, again)
         if cycle.project.resolve().is_relative_to(workspace):
@@ -277,7 +289,9 @@ def run_cycle(
                     return cycle.finish("stopped", "Project paused or stopped.")
                 if delivery_run_id is not None:
                     return cycle.deliver(delivery_run_id, explicit=True)
-                return cycle.execute(scan_only, self_upgrade, options)
+                return cycle.execute(
+                    scan_only, self_upgrade, options, feed_bugs=feed_bugs, tolerance_ratio=tolerance_ratio,
+                )
             except ValueError as exc:
                 return cycle.finish("refused", str(exc))
             except (OSError, RuntimeError) as exc:

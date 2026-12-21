@@ -7,9 +7,11 @@ import io
 import json
 import os
 import sys
+import time
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -113,7 +115,10 @@ class TickTests(AutopilotTestBase):
     def test_foreground_wait_stops_on_global_stop_file(self):
         self.enqueue()
         self.enqueue("later")
-        with patch.object(tick.time, "sleep", side_effect=lambda _: (self.home / "STOP").touch()) as wait:
+        # Replace only tick's own clock: patching time.sleep globally also counts subprocess polling,
+        # which grows when the machine is busy (for example when test modules run in parallel).
+        wait = MagicMock(side_effect=lambda _: (self.home / "STOP").touch())
+        with patch.object(tick, "time", SimpleNamespace(sleep=wait, monotonic=time.monotonic)):
             result = self.cli("--every", "15m")
         self.assertEqual(result["item"], "queue:fix")
         wait.assert_called_once()

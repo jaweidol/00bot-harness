@@ -12,6 +12,20 @@
     "goal": { "$ref": "#/$defs/text" },
     "priority": { "type": "number", "default": 0 },
     "enabled": { "type": "boolean", "default": true },
+    "dependsOn": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/id" }
+    },
+    "ownedPaths": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/repoPath" }
+    },
+    "origin": {
+      "type": "string",
+      "enum": ["manual", "audit-bugs", "self-upgrade", "postmortem"]
+    },
     "verify": {
       "type": "array",
       "minItems": 1,

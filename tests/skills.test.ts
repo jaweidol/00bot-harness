@@ -80,6 +80,15 @@ describe("bundled 00bot-* skills", () => {
     expect(skill).toContain("infrastructure");
   });
 
+  it("routes collaboration-message distillation to a bundled reference", () => {
+    const skill = readSkillResource("00bot-copy/SKILL.md");
+    const reference = readSkillResource("00bot-copy/references/collaboration-messages.md");
+    expect(skill).toContain("`collaboration`");
+    expect(skill).toContain("references/collaboration-messages.md");
+    expect(reference).toContain("结果先行");
+    expect(reference).toContain("信息守恒");
+  });
+
   it("routes real-device work by platform and keeps layered outcomes independent", () => {
     const skill = readSkillResource("00bot-diagnose/SKILL.md");
     const android = readSkillResource("00bot-diagnose/references/android-mobile-mcp.md");

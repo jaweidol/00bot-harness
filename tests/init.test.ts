@@ -32,6 +32,8 @@ describe("init", () => {
     expect(created).toContain(".agents/skills/00bot-audit/references/bug-hunt.md");
     expect(created).toContain(".agents/skills/00bot-audit/scripts/bug_scan.py");
     expect(created).toContain(".agents/skills/00bot-audit/scripts/bug_scan.mjs");
+    expect(created).toContain(".agents/skills/00bot-audit/references/image-quality.md");
+    expect(created).toContain(".agents/skills/00bot-audit/scripts/image_audit.py");
     expect(created).toContain(".agents/skills/00bot-gate/assets/report-template.md");
     expect(created).toContain(".agents/skills/00bot-gate/references/scenario-matrix.md");
     expect(created).toContain(".agents/skills/00bot-gate/references/local-verification.md");
@@ -40,6 +42,7 @@ describe("init", () => {
     expect(created).toContain(".agents/skills/00bot-diagnose/scripts/extract-frames.mjs");
     expect(created).toContain(".agents/skills/00bot-diagnose/references/android-mobile-mcp.md");
     expect(created).toContain(".agents/skills/00bot-diagnose/references/ios-appium-xcuitest.md");
+    expect(created).toContain(".agents/skills/00bot-copy/references/collaboration-messages.md");
   });
 
   it("refuses to overwrite existing files", () => {

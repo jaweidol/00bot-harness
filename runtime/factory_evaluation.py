@@ -17,6 +17,7 @@ import autopilot_state as state
 import factory_discovery
 import factory_git
 import factory_plan
+import factory_postmortem
 import factory_reports as reports
 import token_usage
 import work_queue
@@ -181,9 +182,11 @@ def self_assessment(workspace: Path, *, base_commit: str) -> dict:
     for category, evidence in signals.items():
         item_id = f"self:{category}"
         digest = hashlib.sha256(f"{item_id}:{evidence[0]}".encode()).hexdigest()
+        local_notes = factory_postmortem.recall_postmortems(workspace, OBJECTIVES[category], limit=1)
+        note_suffix = f" Local postmortem signal: {local_notes[0]}" if local_notes else ""
         goal = (
             f"Improve 00bot itself. {OBJECTIVES[category]} "
-            f"Observed in {len(evidence)} recent factory run(s), latest {evidence[0]}. "
+            f"Observed in {len(evidence)} recent factory run(s), latest {evidence[0]}.{note_suffix} "
             "Demonstrate the improvement on the same workload, preserve existing checks and add regression coverage."
         )
         result["findings"].append({
@@ -241,7 +244,7 @@ def _measurement(check: dict) -> Optional[dict]:
     if not any(autopilot._digest((line + ending).encode()) == check["result"]["stdout"] for ending in ("", "\n", "\r\n")):
         raise ValueError("Incomplete benchmark output")
     metrics = work_queue._parse_json(line[len(marker):].encode(), "metrics")
-    if set(metrics) - {"workloadId", "tasks", "passed", "totalTokens", "costUsd", "durationMs"}:
+    if set(metrics) - {"workloadId", "tasks", "passed", "totalTokens", "costUsd", "durationMs", "toleranceRatio"}:
         raise ValueError("Unknown benchmark metric")
     identifier = reports._identifier(metrics.pop("workloadId", None))
     if not identifier or len(identifier) > 128:
@@ -252,6 +255,10 @@ def _measurement(check: dict) -> Optional[dict]:
         raise ValueError("Invalid benchmark success count")
     if "totalTokens" in metrics and type(metrics["totalTokens"]) is not int:
         raise ValueError("Invalid token count")
+    if "toleranceRatio" in metrics:
+        tol = metrics["toleranceRatio"]
+        if not work_queue._number(tol) or not 0 <= tol <= 0.5:
+            raise ValueError("Invalid benchmark toleranceRatio")
     if any(not work_queue._number(value) or value < 0 for value in metrics.values()):
         raise ValueError("Invalid benchmark counter")
     return {**metrics, "workloadDigest": hashlib.sha256(identifier.encode()).hexdigest()}
@@ -316,7 +323,14 @@ def _trial(
     return ""
 
 
-def _compare(report: dict) -> tuple[str, str]:
+def _within_tolerance(left: float, right: float, tolerance: float) -> bool:
+    if tolerance <= 0:
+        return left == right
+    scale = max(abs(float(left)), abs(float(right)), 1e-9)
+    return abs(float(left) - float(right)) / scale <= tolerance
+
+
+def _compare(report: dict, tolerance_ratio: float = 0.0) -> tuple[str, str]:
     regression_checks = 0
     for first, repeat, candidate, confirmation in zip(*report["baseline"]["attempts"], *report["candidate"]["attempts"]):
         if first.get("setup"):
@@ -338,17 +352,30 @@ def _compare(report: dict) -> tuple[str, str]:
         before, repeated, after, confirmed = measurements
         if any(
             set(sample) != set(before) or sample["workloadDigest"] != before["workloadDigest"]
-            or sample["tasks"] != before["tasks"] for sample in measurements[1:]
+            or sample["tasks"] != before["tasks"]
+            or sample.get("toleranceRatio") != before.get("toleranceRatio")
+            for sample in measurements[1:]
         ):
             return "blocked", "The benchmark workload or measured fields changed."
+        tol = max(float(tolerance_ratio), float(before.get("toleranceRatio", 0.0)))
         for metric in ("passed", "totalTokens", "costUsd"):
             if metric not in before:
                 continue
-            if before[metric] != repeated[metric] or after[metric] != confirmed[metric]:
+            metric_tol = 0.0 if metric == "passed" else tol
+            if (not _within_tolerance(before[metric], repeated[metric], metric_tol)
+                    or not _within_tolerance(after[metric], confirmed[metric], metric_tol)):
                 return "blocked", "Benchmark counters did not reproduce."
-            if before[metric] != after[metric]:
-                better = (after[metric] > before[metric]) == (metric == "passed")
-                report["improvements" if better else "regressions"].append(f"{step}.{metric}")
+            if metric_tol == 0.0:
+                if before[metric] != after[metric]:
+                    better = (after[metric] > before[metric]) == (metric == "passed")
+                    report["improvements" if better else "regressions"].append(f"{step}.{metric}")
+            else:
+                base_mean = (float(before[metric]) + float(repeated[metric])) / 2.0
+                cand_mean = (float(after[metric]) + float(confirmed[metric])) / 2.0
+                if cand_mean < base_mean * (1.0 - metric_tol):
+                    report["improvements"].append(f"{step}.{metric}")
+                elif cand_mean > base_mean * (1.0 + metric_tol):
+                    report["regressions"].append(f"{step}.{metric}")
     if report["regressions"]:
         return "regressed", "A candidate check failed or a measured outcome regressed."
     if not regression_checks:
@@ -360,6 +387,7 @@ def _compare(report: dict) -> tuple[str, str]:
 
 def _evaluate(
     workspace: Path, report: dict, specs: list[str], timeout: float, deadline: float,
+    tolerance_ratio: float = 0.0,
 ) -> tuple[str, str]:
     base, candidate = report["baseCommit"], report["candidateCommit"]
     if not base or not candidate or not _bot_files(workspace, base) or not _bot_files(workspace, candidate):
@@ -390,12 +418,12 @@ def _evaluate(
                         return "stopped", "Evaluation stopped."
                     if blocker or time.monotonic() >= deadline:
                         return "blocked", blocker or "Evaluation reached its time limit."
-    return _compare(report)
+    return _compare(report, tolerance_ratio)
 
 
 def evaluate_candidate(
     workspace: Path, base_commit: str, candidate_commit: str, *, verify: Optional[list[str]] = None,
-    verify_timeout: float = 300, max_minutes: float = 30,
+    verify_timeout: float = 300, max_minutes: float = 30, tolerance_ratio: float = 0.0,
 ) -> dict:
     """Compare detached revisions while the coordinator holds the project lock."""
     report = {
@@ -406,9 +434,11 @@ def evaluate_candidate(
         "improvements": [], "regressions": [],
     }
     try:
+        if not work_queue._number(tolerance_ratio) or not 0.0 <= tolerance_ratio <= 0.5:
+            raise ValueError("tolerance_ratio must be between 0 and 0.5")
         autopilot.validate_limits("verify-only", max_minutes=max_minutes)
         deadline = time.monotonic() + max_minutes * 60
-        status, reason = _evaluate(workspace.resolve(), report, verify or [], verify_timeout, deadline)
+        status, reason = _evaluate(workspace.resolve(), report, verify or [], verify_timeout, deadline, tolerance_ratio)
     except ValueError:
         status, reason = "refused", "Invalid evaluation limits or verification configuration."
     except (RuntimeError, OSError):
