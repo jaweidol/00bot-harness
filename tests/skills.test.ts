@@ -66,6 +66,17 @@ describe("bundled 00bot-* skills", () => {
     }
   });
 
+  it("links the MySQL review directly and keeps execution outside the audit", () => {
+    const skill = readSkillResource("00bot-audit/SKILL.md");
+    const reference = readSkillResource("00bot-audit/references/mysql-transactions.md");
+    expect(skill).toContain("(references/mysql-transactions.md)");
+    expect(reference).toContain("不执行 SQL");
+    expect(reference).toContain("不压测");
+    expect(reference).toContain("innodb_rollback_on_timeout");
+    expect(reference).toContain("SKIP LOCKED");
+    expect(reference).toContain("EXPLAIN ANALYZE");
+  });
+
   it("encodes request-diagnosis evidence and confidence boundaries", () => {
     const skill = readSkillResource("00bot-diagnose/SKILL.md");
     const reqRef = readSkillResource("00bot-diagnose/references/request-diagnosis.md");

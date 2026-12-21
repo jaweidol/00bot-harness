@@ -51,8 +51,11 @@ bash install.sh
 ```bash
 00bot skills catalog --json
 00bot skills route --task "审计 SQL 索引与迁移风险" --json
+00bot skills context --task "排查 MySQL 死锁和锁等待" --json
 00bot skills context --task "FactGate 验收证据不完整" --max-chars 2400
 ```
+
+用 `/00bot-audit db MySQL` [审查 InnoDB 事务](docs/codex-skills.zh-CN.md#mysql-事务审计)。助手根据代码和脱敏证据区分锁等待、连接池排队与提交结果未知，不执行 SQL 或压测。单独使用 `/00bot-audit db` 仍是通用数据库审计。
 
 机器可读路由表位于 [skills/skill-routes.json](skills/skill-routes.json)。同一进程内目录扫描会复用带文件签名校验的缓存，避免一次请求重复解析六份 Skill 正文。Factory 的规划、并行构建与独立审查共用一份最多 3,200 字符的胶囊，重试时复用同一前缀。Bot 实时对话最多加载 2,400 字符，Skill 胶囊放在当前用户消息中，系统提示本身保持稳定。运行记录会同时保存路由决策、已加载和省略的参考、原文/注入字符数、节省量、前缀 SHA-256，以及供应商实际返回的输入、缓存读写与输出 Token。
 

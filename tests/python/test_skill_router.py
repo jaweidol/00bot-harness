@@ -129,6 +129,41 @@ class SkillRouteTests(unittest.TestCase):
                     self.assertIn("肩→肘→腕→手", packet["text"])
         self.assertEqual(skill_router.route("performance review of image loading")["selected"]["routeId"], "perf")
 
+    def test_mysql_signals_extend_only_the_read_only_database_route(self) -> None:
+        for task in (
+            "/00bot-audit db MySQL", "MySQL 事务优化", "排查 MySQL 死锁和锁等待", "分析InnoDB热点写入",
+            "分析 MySQL 慢查询", "排查 MySQL COMMIT 超时", "检查 InnoDB 事务隔离级别", "分析 MySQL 连接池超时",
+            "audit MySQL deadlocks", "MySQL transaction optimization", "diagnose InnoDB lock waits",
+            "analyze MySQL slow queries", "MySQL hot row contention",
+        ):
+            with self.subTest(task=task):
+                decision = skill_router.route(task)
+                self.assertEqual(decision["decision"], "selected", decision)
+                selected = decision["selected"]
+                self.assertEqual((selected["skillId"], selected["routeId"], selected["mode"]),
+                                 ("00bot-audit", "db", "read-only"))
+                self.assertFalse(selected["allowImplementation"])
+                self.assertEqual(selected["references"], [
+                    "skills/00bot-audit/references/mysql-transactions.md",
+                    "skills/00bot-audit/references/database-audit.md",
+                ])
+        explicit = skill_router.route("/00bot-audit perf MySQL 连接池耗尽")
+        self.assertEqual(explicit["selected"]["routeId"], "perf")
+
+    def test_generic_database_reviews_do_not_assume_mysql(self) -> None:
+        for task in (
+            "/00bot-audit db", "数据库审计", "检查事务幂等和重复扣款", "诊断连接池耗尽",
+            "分析慢 SQL 和事务性能", "audit PostgreSQL indexes and SQL queries", "audit SQL indexes for MySQLish",
+        ):
+            with self.subTest(task=task):
+                packet = skill_router.route_and_load(task)
+                self.assertEqual(packet["decision"], "selected", packet["routing"])
+                self.assertEqual(packet["selected"]["routeId"], "db")
+                self.assertEqual([item["path"] for item in packet["references"]],
+                                 ["skills/00bot-audit/references/database-audit.md"])
+                self.assertNotIn("mysql-transactions.md", packet["text"])
+                self.assertNotIn("innodb_rollback_on_timeout", packet["text"])
+
     def test_routine_implementation_does_not_load_an_audit_skill(self) -> None:
         for task in (
             "implement continuous integration optimization",
@@ -140,6 +175,10 @@ class SkillRouteTests(unittest.TestCase):
             "add a visual QA workflow",
             "resize an image for the landing page",
             "fix a bug in the audit handler",
+            "实现 MySQL 订单写入",
+            "build a MySQL deadlock dashboard",
+            "Python 线程死锁",
+            "What version of MySQL is installed?",
         ):
             with self.subTest(task=task):
                 decision = skill_router.route(task)
@@ -173,6 +212,21 @@ class SkillRouteTests(unittest.TestCase):
 
 
 class SkillContextTests(unittest.TestCase):
+    def test_mysql_priority_rules_survive_short_capsules(self) -> None:
+        for budget in (800, 2400, 3200, 4200):
+            with self.subTest(budget=budget):
+                packet = skill_router.route_and_load("/00bot-audit db InnoDB", max_chars=budget)
+                self.assertLessEqual(packet["chars"], budget)
+                self.assertIn("只读", packet["text"])
+                self.assertIn("COMMIT", packet["text"])
+                self.assertIn("原幂等键", packet["text"])
+                if budget >= 2400:
+                    for term in ("死锁", "锁等待超时", "条件更新", "连接池"):
+                        self.assertIn(term, packet["text"])
+                if budget == 4200:
+                    self.assertFalse(packet["references"][0]["truncated"])
+                    self.assertIn("p95/p99", packet["text"])
+
     def test_context_loads_only_the_selected_route_within_a_character_budget(self) -> None:
         decision = skill_router.route("/00bot-audit security")
         first = skill_router.build_context(decision, max_chars=1600)

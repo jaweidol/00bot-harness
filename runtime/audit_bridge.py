@@ -76,7 +76,7 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "subcommand": "db",
         "command": "/00bot-audit db",
         "mode": "Mode R",
-        "domain": "Database schema/migrations, hot-path SQL/indexes/idempotency, and data retention lifecycle",
+        "domain": "Schema/migrations, SQL/indexes, idempotency, MySQL/InnoDB transactions and data retention",
         "reference": "skills/00bot-audit/references/database-audit.md",
     },
     {

@@ -9,7 +9,7 @@ description: >-
   AGENTS.md/Skills governance. Use when the user asks to audit, review, inspect, diagnose, check
   repo health, find bugs before a report exists, output module/pipeline/test refactoring blueprints, or standardize
   PRODUCT.md/DESIGN.md/DESIGN.json/AGENTS.md/SKILL.md; do not use for routine feature
-  development (当用户要求图片质检、多余手和头身比例检查、修图前后对比、主动找 Bug、进行项目体检、编码/安全/前端/SQL/数据生命周期/性能/批处理与数据产物管线/测试/目录结构只读审计，或重构
+  development. Use db for MySQL/InnoDB deadlocks and transaction reviews (当用户要求图片质检、多余手和头身比例检查、修图前后对比、主动找 Bug、进行项目体检、编码/安全/前端/SQL/事务并发/数据生命周期/性能/批处理与数据产物管线/测试/目录结构只读审计，或重构
   AGENTS.md、Skills、设计规范与项目文档时使用；日常普通业务功能开发不触发).
 license: MIT
 metadata:
@@ -50,6 +50,7 @@ metadata:
 | `skill-repo` | 审计并升级以 Skills、Prompts、Subagents 为交付产物的框架/工具仓库 | `Mode W-Doc`（仅改规范与包配置） | [references/agent-skills-framework.md](references/agent-skills-framework.md) |
 
 **路由与优先级规则**：
+- `db` 默认读取通用数据库规程。仅在任务点名 MySQL 或 InnoDB 时加读 [事务专项](references/mysql-transactions.md)，例如 `/00bot-audit db MySQL` 或“排查 InnoDB 死锁”。专项只分析已有证据，不连库执行 SQL。引擎不明时不要套用特定回滚语义。
 - 支持短子命令直达（如 `/00bot-audit db` 或 `$00bot-audit db`）、空格组合多专项（如 `/00bot-audit security db` 或 `$00bot-audit security db`）以及自然语言自动匹配；组合多专项时按需加载全部命中规程并分别遵守各自的权限门禁。
 - 仅在用户明确表达全局体检诉求（如 `/00bot-audit health`、`$00bot-audit health` 或“全面审一下这个项目”）时运行 `references/health-check.md`；无参数调用先展示菜单并等待用户选择。
 - 指令优先级：`安全与权限红线` > `用户当次明确指令` > `默认工作流`（例如在 `Mode W-Doc` 专项中用户声明“只读评估先别改文件”，则降级为 `Mode R`；但任何指令不可突破下方安全与只读红线）。

@@ -30,6 +30,7 @@ describe("init", () => {
     ]);
     expect(created).toContain(".agents/skills/00bot-audit/scripts/verify_governance.py");
     expect(created).toContain(".agents/skills/00bot-audit/references/bug-hunt.md");
+    expect(created).toContain(".agents/skills/00bot-audit/references/mysql-transactions.md");
     expect(created).toContain(".agents/skills/00bot-audit/scripts/bug_scan.py");
     expect(created).toContain(".agents/skills/00bot-audit/scripts/bug_scan.mjs");
     expect(created).toContain(".agents/skills/00bot-audit/references/image-quality.md");

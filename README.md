@@ -49,8 +49,11 @@ The runtime no longer injects every Skill into every request. It first inspects 
 ```bash
 00bot skills catalog --json
 00bot skills route --task "audit SQL indexes and migration risk" --json
+00bot skills context --task "audit MySQL deadlocks" --json
 00bot skills context --task "FactGate acceptance evidence is incomplete" --max-chars 2400
 ```
+
+Use `/00bot-audit db MySQL` to [review InnoDB transactions](docs/codex-skills.md#mysql-transaction-review) against code and redacted evidence. The review distinguishes lock waits, pool queueing and uncertain commits without running SQL or a load test. `/00bot-audit db` keeps the general database review.
 
 The routing map is [skills/skill-routes.json](skills/skill-routes.json). Catalog scans are cached and invalidated by file signatures so one request does not repeatedly parse all six Skill bodies. Factory runs use a 3,200-character capsule shared across planner, builders and reviewer so retries keep the same prefix. Live bot turns use up to 2,400 characters and place request-specific guidance in the user message while leaving the system prompt stable. Run records include the routing decision, loaded and omitted references, source/context sizes, saved characters and prefix SHA-256 alongside provider-reported input, cache-read, cache-write and output counters.
 

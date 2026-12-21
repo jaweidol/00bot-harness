@@ -96,6 +96,13 @@ try {
   if (catalog.contentLoaded !== false || catalog.skills?.length !== 6) {
     throw new Error("packed Skill catalog is incomplete");
   }
+  const mysql = JSON.parse(run(binary, ["skills", "context", "--task", "audit MySQL deadlocks", "--json"], {
+    cwd: smokeDir,
+  }).stdout);
+  if (mysql.selected?.routeId !== "db" || mysql.selected.mode !== "read-only" ||
+      !mysql.references?.some(item => item.path === "skills/00bot-audit/references/mysql-transactions.md" && !item.truncated)) {
+    throw new Error("packed MySQL review is missing or truncated");
+  }
   writeFileSync(join(smokeDir, "example.ts"), "const invalid = amount === NaN;\n");
   const scan = JSON.parse(run(binary, ["audit", "bugs", "--target", "example.ts", "--json"], { cwd: smokeDir }).stdout);
   if (scan.findings?.[0]?.rule !== "js.nan-comparison") throw new Error("packed bug scanner is incomplete");
