@@ -59,6 +59,12 @@
         "repository health",
         "inspect repository",
         "security review",
+        "frontend review",
+        "check responsive layout",
+        "前端体检",
+        "页面体检",
+        "检查移动端适配",
+        "检查页面移动端适配",
         "database audit",
         "transaction optimization",
         "transaction idempotency",
@@ -151,8 +157,11 @@
         },
         {
           "id": "ui",
-          "aliases": ["ui", "ux", "frontend", "design tokens", "界面", "前端"],
-          "triggers": ["visual hierarchy", "responsive layout", "style coupling", "视觉层级", "响应式"],
+          "aliases": ["ui", "ux", "frontend", "design tokens", "界面", "前端", "页面体检", "移动端适配"],
+          "triggers": [
+            "visual hierarchy", "responsive layout", "style coupling", "视觉层级", "响应式",
+            "前端体检", "页面体检", "移动端适配", "布局溢出", "按钮遮挡"
+          ],
           "references": ["skills/00bot-audit/references/frontend-ui-audit.md"],
           "mode": "read-only",
           "priority": 80

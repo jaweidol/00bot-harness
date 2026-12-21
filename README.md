@@ -6,12 +6,15 @@
 
 **Languages:** **English** | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md)
 
-`00bot-harness` is a self-contained AI engineering governance and meta-bot toolkit compatible with Antigravity, Claude Code, Codex, and Cursor. It combines four practical capabilities in one dependency-light package:
+`00bot-harness` is an engineering toolkit for Antigravity, Claude Code, Codex, and Cursor. Pick the workflow that fits your task:
 
-1. **Read-Only Codebase & Governance Audits (`00bot-audit`)**: Inspect security boundaries, slow SQL & sharding routes, high-concurrency bottlenecks, monolith module splits, batch artifact pipelines, and `AGENTS.md` / `DESIGN.json` / `SKILL.md` standards without touching application source code.
-2. **De-AI, Code-Grounded Copy, Tone, Collaboration & Compliance Review (`00bot-copy`)**: Detect and minimally rewrite mechanical AI-writing signals, fact-check, de-jargon, run deterministic Chinese prose-tone checks with optional before/after signals, distill collaboration and agent-output rules, polish, or draft user-facing READMEs, UI microcopy, product guides, and `COPY_RULES.md` compliance rules against real code.
-3. **Evidence-Driven Delivery & Bug Repair (`FactGate` / `00bot gate`)**: Enforce non-overridable delivery stages (`planned -> specified -> implemented -> verified -> released`) and `shell=False` red-green-regression Repair Cases.
-4. **Single-Purpose Bot Design & Fleet Hygiene (`00bot` Control Plane)**: Draft focused bots from one sentence, verify them with 4 behavioral probes, audit cron token waste, and export to 8 agent platforms.
+1. **Code and performance reviews (`00bot-audit`)**: Look for bugs, access control gaps, slow SQL, deadlocks, bottlenecks and missing tests without changing source files.
+2. **[Frontend checks](#frontend-checks) and interaction regression tests (`00bot audit ui` / `00bot capture`)**: Compare desktop and mobile screenshots, check for overflow, covered controls, console errors and failed requests, then record a scripted interaction with assertions when needed.
+3. **Request, video and device diagnosis (`00bot-diagnose`)**: Trace failing requests, reconstruct a bug from a recording or check it on an Android or iOS device.
+4. **Bug repair and delivery gates (`00bot gate`)**: Check reproduction, fix and regression evidence. Keep source, acceptance and release facts separate.
+5. **Requirements and design (`00bot-spec`)**: Explore the scope of a change and document the proposal and tasks in OpenSpec.
+6. **Bot design and fleet checks (`00bot-bot`)**: Design focused bots, probe their behavior and check scheduled tasks for token waste.
+7. **Copy and compliance (`00bot-copy`)**: Check UI messages and guides against the product, remove jargon and polish the writing.
 
 ---
 
@@ -27,6 +30,8 @@ bash install.sh
 00bot doctor
 ```
 
+Chat commands start with `/00bot-*`. Terminal commands start with `00bot` and are not one-to-one equivalents. If `00bot audit --help` lacks `ui`, try `node bin/00bot.js audit ui` from this checkout and use `type -a 00bot` to check for an older installation.
+
 ---
 
 ## 2. Chat Slash / Natural-Language Skills (6 Unified `00bot-*` Packages)
@@ -35,12 +40,12 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 
 | Skill | When to Use | Example Invocations |
 | :--- | :--- | :--- |
-| **[00bot-audit](skills/00bot-audit/SKILL.md)** | Find new bugs, check repo health, review auth/tenant security, SQL/indexes, concurrency, module structure, pipelines, or documentation governance | `/00bot-audit` (menu)<br>`/00bot-audit bugs`<br>`/00bot-audit security db`<br>`/00bot-audit perf`<br>`/00bot-audit agents` |
-| **[00bot-copy](skills/00bot-copy/SKILL.md)** | Detect/de-AI mechanical writing signals, audit UI copy & READMEs for jargon/AI-isms/compliance, run a read-only prose-tone check, distill collaboration handoff/status rules, polish prose, draft user guides from code, or maintain `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`（de-AI detection）<br>`/00bot-copy review src/pages/`<br>`/00bot-copy collaboration`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
+| **[00bot-audit](skills/00bot-audit/SKILL.md)** | Find bugs, review responsive layouts, security, SQL/indexes, concurrency, module structure, pipelines or documentation governance | `/00bot-audit` (menu)<br>`/00bot-audit bugs`<br>`/00bot-audit ui`<br>`/00bot-audit security db`<br>`/00bot-audit perf`<br>`/00bot-audit agents` |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | Trace failing API/gateway requests to the first failing boundary, extract timestamped video frames from bug recordings, or run Android/iOS real-device checks | `/00bot-diagnose request`<br>`/00bot-diagnose video`<br>`/00bot-diagnose device` |
-| **[00bot-spec](skills/00bot-spec/SKILL.md)** | Register FactGate versions and run OpenSpec `explore -> propose -> apply -> archive` workflows | `/00bot-spec explore`<br>`/00bot-spec propose` |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | Validate acceptance manifests, run `red -> green -> regression` Repair Cases, close production releases, or capture sanitized knowledge notes | `/00bot-gate repair`<br>`/00bot-gate acceptance`<br>`/00bot-gate knowledge` |
+| **[00bot-spec](skills/00bot-spec/SKILL.md)** | Register FactGate versions and run OpenSpec `explore -> propose -> apply -> archive` workflows | `/00bot-spec explore`<br>`/00bot-spec propose` |
 | **[00bot-bot](skills/00bot-bot/SKILL.md)** | Design 4-part single-purpose bots, run 4-probe checks, audit routine/transcript waste, or host Make-Bot-UI | `/00bot-bot design`<br>`/00bot-bot healthcheck` |
+| **[00bot-copy](skills/00bot-copy/SKILL.md)** | Review tone and compliance, remove jargon, summarize handoffs, polish guides and maintain `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`<br>`/00bot-copy review src/pages/`<br>`/00bot-copy collaboration`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 
 ### Context-aware Skill routing
 
@@ -88,6 +93,22 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 ```
 
 `audit tone` never calls a model, edits the draft, or infers authorship. Save a `--json` report before editing, then pass it to `--compare-json` after revision. The report records per-file counts and a source-line structure mix, then labels each comparison `direct`, `qualified`, or `blocked` so added or removed files and prose moved into lists, tables, quotes, or code blocks are not mistaken for style improvement.
+
+### Frontend checks
+
+Start your own local frontend and substitute its port. No plan file is needed:
+
+```sh
+00bot audit ui                                      # usage only, no port guessing
+00bot audit ui http://localhost:3000                 # desktop and mobile
+00bot audit ui http://localhost:3000 --json --fail-on-findings
+00bot audit ui http://localhost:3000 --baseline RUN_ID  # use a previous runId
+```
+
+- **Checks:** Chromium samples the page at 1440×900 and 390×844. Look for horizontal overflow, covered control centers, missing accessible names, console errors, uncaught exceptions and failed requests. The report includes suggestions and load and first contentful paint timings for this run, not a Lighthouse score, full accessibility certification or real-device test.
+- **Output:** Find two PNGs and `report.json` under `$ZEROBOT_HOME/projects/<key>/ui-audits/<runId>/` (default root `~/.00bot`), not in the project. `--baseline` counts changed pixels against an earlier run in this workspace. Clocks and animations can change pixels too. Use `00bot capture` for interaction assertions and fix evidence.
+- **Scope:** Use only trusted test pages on loopback, `.localhost` or `.test` hosts. Supply the final URL. Page scripts run; only same-origin GET/HEAD requests are allowed. Redirect responses, other origins, write requests and WebSockets are blocked and counted separately. This can change the page. Screenshots can contain visible data; use fixtures only.
+- **Setup and exit codes:** In the 00bot checkout run `pnpm install --frozen-lockfile` and `pnpm exec playwright-core install chromium`, or point `ZEROBOT_PLAYWRIGHT` at a trusted Playwright installation. A completed scan exits `0`, or `1` with findings and `--fail-on-findings`. Invalid input, a missing browser or an incomplete viewport pair exits `2`. For source review without a running page, use `/00bot-audit ui` in chat.
 
 ### Find bugs without a prior report
 

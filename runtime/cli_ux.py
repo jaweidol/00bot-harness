@@ -541,22 +541,83 @@ RENDERERS: Dict[str, Callable[[Dict[str, Any]], List[str]]] = {
 }
 
 
+def _render_ui_view(view: Dict[str, Any]) -> List[str]:
+    label = f"{view['name']} {view['width']}x{view['height']}"
+    lines = [
+        f"  {bold(label)}  candidates={view['total']}  "
+        f"blocked requests={view['blockedRequests']}"
+    ]
+    if "error" in view:
+        lines.append(red(f"    {view['error']}"))
+    if "timings" in view:
+        timings = view["timings"]
+        load = timings["loadMs"]
+        paint = timings["firstContentfulPaintMs"]
+        total = f"{load} ms" if load is not None else "n/a"
+        fcp = f"{paint} ms" if paint is not None else "n/a"
+        lines.append(f"    Load: {total}  FCP: {fcp}")
+    if view.get("busyAtSample"):
+        lines.append(yellow("    Network still active; late changes may be missing."))
+    if "changedPixels" in view:
+        lines.append(f"    Changed pixels: {view['changedPixels']}")
+    for item in view["findings"]:
+        lines.append(f"    {cyan(item['rule'])}: {item['message']}")
+        lines.append(f"      {item['suggestion']}")
+    shown = len(view["findings"])
+    if view["total"] > shown:
+        lines.append(f"    Showing {shown} of {view['total']}; increase --top.")
+    return lines
+
+
+def _render_ui_audit(data: Dict[str, Any]) -> List[str]:
+    if "usage" in data:
+        return [data["usage"]]
+    if "error" in data:
+        return [red(f"UI audit {data['outcome']}: {data['error']}")]
+    lines = [
+        f"{bold('UI audit')}  {data['outcome']}  candidates={data['total']}  "
+        f"run={data['runId']}",
+        f"  Screenshots and report.json: {data['media']}",
+        "  Default ZEROBOT_HOME: ~/.00bot",
+    ]
+    if data.get("baseline"):
+        lines.append(f"  Baseline: {data['baseline']}")
+    for view in data["viewports"]:
+        lines.extend(_render_ui_view(view))
+    return lines
+
+
+def _render_image_audit(data: Dict[str, Any]) -> List[str]:
+    if "error" in data:
+        return [red(f"Image review: {data['error']}")]
+    review = data["review"]
+    lines = [
+        f"{bold('Image review')}  {review['mode']}  {data['outcome']}",
+        f"  {data['boundary']}",
+    ]
+    for role in ("before", "target"):
+        if role in data:
+            image = data[role]
+            lines.append(
+                f"  {role}: {image['path']}  {image['width']}x{image['height']}  "
+                f"SHA-256 {image['sha256']}"
+            )
+    for name, question in data["questions"].items():
+        check = review["checks"][name]
+        lines.append(f"  {name} [{check['status']}]: {check['evidence'] or question}")
+    if data["outcome"] == "needs-review":
+        lines.append(
+            "  Use --json for the review template. After visual inspection, "
+            "pass only review to --review-stdin."
+        )
+    return lines
+
+
 def _render_audit(data: Dict[str, Any]) -> List[str]:
+    if data.get("kind") == "00bot-audit/ui-report":
+        return _render_ui_audit(data)
     if data.get("kind") == "00bot-audit/image-report":
-        if "error" in data:
-            return [red(f"Image review: {data['error']}")]
-        review = data["review"]
-        lines = [f"{bold('Image review')}  {review['mode']}  {data['outcome']}", f"  {data['boundary']}"]
-        for role in ("before", "target"):
-            if role in data:
-                image = data[role]
-                lines.append(f"  {role}: {image['path']}  {image['width']}x{image['height']}  SHA-256 {image['sha256']}")
-        for name, question in data["questions"].items():
-            check = review["checks"][name]
-            lines.append(f"  {name} [{check['status']}]: {check['evidence'] or question}")
-        if data["outcome"] == "needs-review":
-            lines.append("  Use --json for the review template. After visual inspection, pass only review to --review-stdin.")
-        return lines
+        return _render_image_audit(data)
     if data.get("kind") == "00bot-audit/bug-report":
         if "error" in data:
             return [red(f"Bug scan: {data['error']}")]

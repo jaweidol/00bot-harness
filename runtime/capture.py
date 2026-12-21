@@ -296,7 +296,7 @@ def _parse_result(out: bytes, returncode: int) -> RunnerResult:
     return result, ""
 
 
-def _call_runner(spec: Dict[str, Any], cwd: Path, timeout_sec: float) -> RunnerResult:
+def call_runner(spec: Dict[str, Any], cwd: Path, timeout_sec: float) -> RunnerResult:
     """Run the browser driver without a shell; return (result, problem)."""
     try:
         argv = _runner_argv()
@@ -339,7 +339,7 @@ def preflight(
         except CaptureRefused as exc:
             reasons.append(str(exc))
     spec = {"mode": "preflight", "workspace": str(workspace)}
-    result, problem = _call_runner(spec, workspace, PREFLIGHT_TIMEOUT_SEC)
+    result, problem = call_runner(spec, workspace, PREFLIGHT_TIMEOUT_SEC)
     if problem:
         reasons.append(problem)
     report: Dict[str, Any] = {"kind": f"{KIND}/preflight"}
@@ -497,7 +497,7 @@ def _capture(
     out_dir = media_dir(workspace, record["runId"])
     spec = _runner_spec(workspace, plan, out_dir, hosts)
     budget = len(plan["steps"]) * 2 * plan["stepTimeoutMs"] / 1000 + RUN_OVERHEAD_SEC
-    result, problem = _call_runner(spec, workspace, budget)
+    result, problem = call_runner(spec, workspace, budget)
     if result is None or result.get("blocked"):
         found = [problem] if problem else (result or {}).get("reasons", [])
         reasons = [_scrub(str(reason), workspace, out_dir) for reason in found]

@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathS
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -112,6 +113,11 @@ try {
   }
 
   const packageRoot = join(smokeDir, "node_modules", "00bot-harness");
+  const ui = run(binary, ["audit", "ui", "--json"], { cwd: smokeDir });
+  if (JSON.parse(ui.stdout).outcome !== "usage") {
+    throw new Error("packed UI audit command is missing");
+  }
+  await import(pathToFileURL(join(packageRoot, "runtime", "ui_audit.mjs")));
   const metadata = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
   if (metadata.name !== "00bot-harness") throw new Error("packed package identity is invalid");
   const gate = run(

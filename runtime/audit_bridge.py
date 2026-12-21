@@ -69,7 +69,7 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "subcommand": "ui",
         "command": "/00bot-audit ui",
         "mode": "Mode R",
-        "domain": "Frontend UI/UX hierarchy, style coupling, responsiveness, and design-token theming audit",
+        "domain": "Frontend review; CLI: 00bot audit ui http://localhost:3000",
         "reference": "skills/00bot-audit/references/frontend-ui-audit.md",
     },
     {

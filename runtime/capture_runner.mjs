@@ -249,6 +249,15 @@ async function main() {
   let input = "";
   for await (const chunk of process.stdin) input += chunk;
   const spec = JSON.parse(input);
+  if (spec.mode === "ui") {
+    const { auditUi } = await import("./ui_audit.mjs");
+    const result = await auditUi(spec, loadPlaywright()).catch(() => ({
+      blocked: true,
+      reason: "UI browser failed. Check the URL and Playwright installation.",
+    }));
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    return;
+  }
   const run = spec.mode === "preflight" ? preflight : capture;
   process.stdout.write(`${JSON.stringify(await run(spec))}\n`);
 }

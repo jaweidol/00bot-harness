@@ -35,6 +35,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 import audit_bridge
 import autopilot_state
 import capture
+import ui_audit
 import cli_ux
 import exporters
 import factgate_bridge
@@ -1489,7 +1490,7 @@ def _run_capture(args: argparse.Namespace, emit) -> int:
 def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
     p_audit = sub.add_parser(
         "audit",
-        help="Run read-only bug discovery, code quality, visual review checks, "
+        help="Run bug discovery, local page, code quality, visual review, "
         "governance, artifact or tone audits",
     )
     p_audit.add_argument(
@@ -1499,6 +1500,7 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
         choices=[
             "menu",
             "bugs",
+            "ui",
             "quality",
             *audit_bridge.IMAGE_AUDITS,
             "governance",
@@ -1508,6 +1510,7 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
         help="Default: menu. Image modes prepare or validate a visual review, "
         "not model inference",
     )
+    p_audit.add_argument("url", nargs="?", help="UI: e.g. http://localhost:3000")
     p_audit.add_argument(
         "--workspace",
         default=".",
@@ -1544,7 +1547,11 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
 
 
 def _add_audit_scan_options(p_audit: argparse.ArgumentParser) -> None:
-    """Options of the source scans (bugs, quality) and the artifact probe budgets."""
+    """Scan options and budgets for source, page and artifact checks."""
+    p_audit.add_argument(
+        "--baseline", metavar="RUN_ID",
+        help="UI: compare pixels with an earlier UI run in this workspace",
+    )
     p_audit.add_argument(
         "--diff-base",
         help="Bugs and quality: scan changed files relative to a local Git ref, "
@@ -1553,7 +1560,7 @@ def _add_audit_scan_options(p_audit: argparse.ArgumentParser) -> None:
     p_audit.add_argument(
         "--fail-on-findings",
         action="store_true",
-        help="Bugs: exit 1 on static candidates. "
+        help="Bugs and UI: exit 1 on findings. "
         "Quality: exit 1 on new or worsened findings only",
     )
     p_audit.add_argument(
@@ -1577,7 +1584,7 @@ def _add_audit_scan_options(p_audit: argparse.ArgumentParser) -> None:
         "--timeout",
         type=float,
         default=15.0,
-        help="Cooperative timeout in seconds for bugs and artifacts",
+        help="Scan or UI navigation/screenshot timeout in seconds (default: 15)",
     )
     p_audit.add_argument(
         "--top",
@@ -1595,6 +1602,55 @@ def _audit_option_error(args: argparse.Namespace) -> Optional[str]:
     if diff_options and args.action != "quality":
         return "--diff-base and --fail-on-findings require audit bugs or quality"
     return None
+
+
+def _ui_report(args: argparse.Namespace) -> dict:
+    if any((args.before is not None, args.review_stdin, args.artifact_dir,
+            args.compare_json, args.enqueue, args.diff_base is not None,
+            args.target != ".")):
+        raise ValueError("Pass a URL after audit ui, without other audit options")
+    if args.url is None:
+        if args.baseline is not None or args.fail_on_findings:
+            raise ValueError(ui_audit.USAGE)
+        return {"kind": ui_audit.KIND, "outcome": "usage", "usage": ui_audit.USAGE}
+    return ui_audit.run(
+        Path(args.workspace), args.url, args.timeout, args.top, args.baseline
+    )
+
+
+def _run_audit_ui(args: argparse.Namespace, emit) -> int:
+    try:
+        result = _ui_report(args)
+    except (ValueError, OSError) as exc:
+        reason = "Check workspace access and permissions on ZEROBOT_HOME"
+        error = str(exc) if isinstance(exc, ValueError) else reason
+        result = dict(kind=ui_audit.KIND, ok=False, outcome="refused", error=error)
+    emit(result)
+    if result["outcome"] == "usage":
+        return 0
+    if not result["ok"]:
+        return 2
+    return 1 if args.fail_on_findings and result["total"] else 0
+
+
+def _run_audit_image(args: argparse.Namespace, emit) -> int:
+    kind = "00bot-audit/image-report"
+    try:
+        if any((args.diff_base is not None, args.fail_on_findings,
+                args.compare_json, args.artifact_dir)):
+            raise ValueError(
+                "Bug, tone and artifact options are not valid for image review"
+            )
+        result = audit_bridge.run_image_audit(
+            Path(args.workspace), target=args.target, mode=args.action,
+            before=args.before,
+            review_stream=sys.stdin.buffer if args.review_stdin else None,
+        )
+    except ValueError as exc:
+        emit({"kind": kind, "ok": False, "outcome": "error", "error": str(exc)})
+        return 2
+    emit(result)
+    return {"pass": 0, "fail": 1}.get(result["outcome"], 2)
 
 
 def _run_audit_quality(args: argparse.Namespace, workspace: Path, emit) -> int:
@@ -2161,19 +2217,12 @@ def _main(argv: List[str]) -> int:
         return 0
 
     if args.cmd == "audit":
+        if args.action == "ui":
+            return _run_audit_ui(args, emit)
+        if args.url is not None or args.baseline is not None:
+            p_audit.error("a page URL and --baseline require audit ui")
         if args.action in audit_bridge.IMAGE_AUDITS:
-            try:
-                if args.diff_base is not None or args.fail_on_findings or args.compare_json or args.artifact_dir:
-                    raise ValueError("Bug, tone and artifact options are not valid for image review")
-                res = audit_bridge.run_image_audit(
-                    Path(args.workspace), target=args.target, mode=args.action, before=args.before,
-                    review_stream=sys.stdin.buffer if args.review_stdin else None,
-                )
-            except ValueError as exc:
-                emit({"kind": "00bot-audit/image-report", "ok": False, "outcome": "error", "error": str(exc)})
-                return 2
-            emit(res)
-            return {"pass": 0, "fail": 1}.get(res["outcome"], 2)
+            return _run_audit_image(args, emit)
         if args.before is not None or args.review_stdin:
             p_audit.error("--before and --review-stdin require an image audit")
         ws = Path(args.workspace).resolve()

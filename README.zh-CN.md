@@ -6,12 +6,15 @@
 
 **语言：** [English](README.md) | **简体中文** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md)
 
-`00bot-harness` 是一套**跨平台 AI 研发治理与元机器人（Meta-Bot）工具箱**，兼容 Antigravity、Claude Code、Codex、Cursor 等主流 Agent 环境。它只解决四件日常最耗精力的事：
+`00bot-harness` 是一套研发工具箱，兼容 Antigravity、Claude Code、Codex 和 Cursor。按你要解决的问题选择入口：
 
-1. **只读找真问题（`00bot-audit`）**：在不动一行源码的前提下，对业务项目做安全越权、慢 SQL/分片、高并发死锁、巨石文件拆分、测试缺口与 `AGENTS.md` 规范审计。
-2. **去 AI 味、对外文案去黑话、文风体检、协作文本蒸馏与合规把关（`00bot-copy`）**：检出机械套语、翻案腔、同构三连等 AI 写作信号并做最小改动改写；做本地确定性的中文文风体检与前后指标对比，蒸馏协作状态/交接/Agent 输出规则，对照真实代码审校、润色或起草给客户/用户看的页面提示语、产品手册与合规免责说明。
-3. **证据驱动修 Bug 与发版门禁（`FactGate` / `00bot gate`）**：用“红-绿-回归”真实运行记录证明 Bug 真修好了，防止把“改了代码”或“单测过了”误报成“已验收/已上线”。
-4. **单职责机器人设计与省流巡检（`00bot` 控制面）**：一句话生成带明确边界的单职责 Bot，通过 4 探针防越界/防废话，并自动巡检定时任务 Token 浪费，一键导出到 8 大平台。
+1. **代码审计与性能排查（`00bot-audit`）**：只读查找 Bug、权限问题、慢 SQL、事务死锁、性能瓶颈和测试缺口。
+2. **[前端页面体检与交互回归](#前端页面体检)（`00bot audit ui` / `00bot capture`）**：对比桌面和手机截图，查布局溢出、控件遮挡、控制台报错和请求失败。需要复现交互时，按步骤录屏并验证断言。
+3. **接口、录屏与真机诊断（`00bot-diagnose`）**：定位请求在哪一步失败，从录屏还原操作顺序，在 Android 或 iOS 真机上复核。
+4. **缺陷修复与发版门禁（`00bot gate`）**：核对复现、修复和回归记录，分别验证代码提交、验收与上线证据。
+5. **需求分析与技术方案（`00bot-spec`）**：评估改动范围，用 OpenSpec 记录方案和任务。
+6. **机器人设计与巡检（`00bot-bot`）**：设计单职责机器人，测试行为边界，检查定时任务的 Token 消耗。
+7. **文案润色与合规检查（`00bot-copy`）**：对照实际功能核对页面提示与用户手册，去除黑话和机械套话。
 
 ---
 
@@ -27,7 +30,7 @@ bash install.sh
 00bot doctor
 ```
 
-> 安装完成后，所有能力既可以在**聊天框里用自然语言或 `/00bot-*` 口令触发**，也可以在**终端里用 `00bot` 命令直接运行**。
+> `/00bot-*` 是聊天口令，`00bot ...` 是终端命令，两者不一一对应。若 `00bot audit --help` 没有 `ui`，先在当前仓库运行 `node bin/00bot.js audit ui`，再用 `type -a 00bot` 核对终端是否指向旧安装。
 
 ---
 
@@ -37,12 +40,12 @@ bash install.sh
 
 | 技能入口 | 什么时候用 | 常用口令示例 |
 | :--- | :--- | :--- |
-| **[00bot-audit](skills/00bot-audit/SKILL.md)** | 主动找 Bug、接手项目体检、查越权漏洞、查慢 SQL/索引、排查高并发瓶颈、拆巨型文件、生成项目 `AGENTS.md` 或 `DESIGN.json` | `/00bot-audit`（先看当前项目推荐菜单）<br>`/00bot-audit bugs`（主动找 Bug）<br>`/00bot-audit security db`（联合查安全与数据库）<br>`/00bot-audit perf`（查热路径高并发瓶颈）<br>`/00bot-audit agents`（按真实代码生成 AGENTS.md） |
-| **[00bot-copy](skills/00bot-copy/SKILL.md)** | **去 AI 味**：检测并最小改写翻案腔、结论冒号、同义重命名、同构三连等机械写作信号；审小程序/网页提示语、去掉研发腔与 AI 翻译腔、做只读文风体检与前后对比、蒸馏协作状态/交接/Agent 输出规则、核对文案与代码是否一致、起草用户手册、维护 `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`（**去 AI 味检测**）<br>`/00bot-copy review src/pages/`（审页面文案与合规）<br>`/00bot-copy collaboration`（协作文本蒸馏）<br>`/00bot-copy polish README.md`（润色重写）<br>`/00bot-copy draft`（读代码写面向客户的产品说明） |
+| **[00bot-audit](skills/00bot-audit/SKILL.md)** | 找 Bug、检查前端布局与移动端适配、查越权、慢 SQL 和并发瓶颈，审查项目规范 | `/00bot-audit`（推荐菜单）<br>`/00bot-audit bugs`（找 Bug）<br>`/00bot-audit ui`（前端审查）<br>`/00bot-audit security db`（安全与数据库）<br>`/00bot-audit perf`（性能）<br>`/00bot-audit agents`（项目规范） |
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | 线上/联调接口报错追查首个失败节点、从 Bug 录屏抽帧排时间线、跑 Android / iOS 真机分层验证 | `/00bot-diagnose request`（查网关/多服务链路报错）<br>`/00bot-diagnose video`（FFmpeg 抽帧分析录屏）<br>`/00bot-diagnose device`（Android / iOS 真机验证） |
-| **[00bot-spec](skills/00bot-spec/SKILL.md)** | 新功能动工前先探路、写 OpenSpec 变更提案与任务清单、在 FactGate 登记新版本号 | `/00bot-spec explore`（只读评估改动方案）<br>`/00bot-spec propose`（生成 proposal.md 与 tasks.md） |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | 用红-绿-回归机制修可复现 Bug、核验版本验收证据链、发版收口、沉淀修复经验笔记 | `/00bot-gate repair`（建立并验证 Repair Case）<br>`/00bot-gate acceptance`（核对需求->用例->证据覆盖率）<br>`/00bot-gate knowledge`（脱敏归档踩坑经验） |
+| **[00bot-spec](skills/00bot-spec/SKILL.md)** | 新功能动工前先探路、写 OpenSpec 变更提案与任务清单、在 FactGate 登记新版本号 | `/00bot-spec explore`（只读评估改动方案）<br>`/00bot-spec propose`（生成 proposal.md 与 tasks.md） |
 | **[00bot-bot](skills/00bot-bot/SKILL.md)** | 创建单职责专业 Bot、跑 4 探针行为测试、扫描定时任务 Token 浪费、启动本地安全 Webhook 面板 | `/00bot-bot design`（按四段式准则创建单职责 Bot）<br>`/00bot-bot healthcheck`（巡检定时唤醒浪费与对话摩擦） |
+| **[00bot-copy](skills/00bot-copy/SKILL.md)** | 文风体检、去 AI 味、文案合规检查、交接摘要、用户手册和 `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`<br>`/00bot-copy review src/pages/`<br>`/00bot-copy collaboration`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 
 ### 自动路由与按需加载（不再整包塞入上下文）
 
@@ -64,6 +67,22 @@ bash install.sh
 ## 三、终端命令行怎么用？（`00bot` CLI 速查表）
 
 加 `--json` 可查看结构化结果。`tick` 有结果时输出一行 JSON，`schedule print` 输出调度模板。
+
+### 前端页面体检
+
+先启动自己的前端开发服务。把下面的端口换成实际端口，不需要写 JSON 计划：
+
+```sh
+00bot audit ui                                      # 只看用法，不猜端口
+00bot audit ui http://localhost:3000                 # 检查桌面和手机首屏
+00bot audit ui http://localhost:3000 --json --fail-on-findings
+00bot audit ui http://localhost:3000 --baseline RUN_ID  # 替换成上次输出的 runId
+```
+
+- **检查什么**：Chromium 分别打开 1440×900 和 390×844 视口，检查横向溢出、控件中心被遮挡、无障碍名称缺失、控制台错误、未捕获异常和失败请求。报告列出修复建议与本次加载、首次内容绘制耗时。它不是 Lighthouse 评分、完整无障碍认证或真机测试。
+- **在哪里看**：两张 PNG 和 `report.json` 保存在 `$ZEROBOT_HOME/projects/<项目键>/ui-audits/<runId>/`（默认根目录 `~/.00bot`），不写项目。`--baseline` 只比较同一工作区上次截图的像素，时间、动画也会造成差异。要验证操作流程和修复结果，请用 `00bot capture`。
+- **使用边界**：只检查可信的本地测试页（回环地址、`.localhost` 或 `.test`），直接传最终地址。页面脚本会运行；只放行同源 GET/HEAD，拦截跨源请求、跳转响应、写请求和 WebSocket。被拦截的请求单独计数，可能影响页面表现。只用测试数据，截图可能包含页面内容。
+- **依赖与退出码**：在 00bot 源码目录用 `pnpm install --frozen-lockfile` 安装依赖，再用 `pnpm exec playwright-core install chromium` 安装浏览器。也可用 `ZEROBOT_PLAYWRIGHT` 指定可信的 Playwright 安装。完成默认退出 `0`；加 `--fail-on-findings` 且有线索时退出 `1`；输入无效、浏览器不可用或未完成两个视口时退出 `2`。无运行页面时，可在聊天中用 `/00bot-audit ui` 审查源码。
 
 ### 1. 代码审计探针（毫秒级本地执行，零大模型 Token 消耗）
 

@@ -289,7 +289,7 @@ class CapturePlanTests(CaptureTestBase):
 
 class CaptureRunTests(CaptureTestBase):
     def run_cli(self, runner, *args):
-        with patch.object(capture, "_call_runner", side_effect=runner):
+        with patch.object(capture, "call_runner", side_effect=runner):
             return self.cli("run", *args)
 
     def test_pass_writes_a_digest_only_record_without_host_paths(self) -> None:
@@ -401,7 +401,7 @@ class CaptureRunTests(CaptureTestBase):
     def test_runner_process_has_no_shell_and_a_bounded_timeout(self) -> None:
         sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
         with patch.object(capture, "_runner_argv", return_value=sleeper):
-            result, problem = capture._call_runner({"mode": "capture"}, self.repo, 0.5)
+            result, problem = capture.call_runner({"mode": "capture"}, self.repo, 0.5)
         self.assertIsNone(result)
         self.assertIn("timed out", problem)
         echo = [
@@ -411,7 +411,7 @@ class CaptureRunTests(CaptureTestBase):
             "print(json.dumps({'ready': True, 'reasons': [], 'echo': spec['mode']}))",
         ]
         with patch.object(capture, "_runner_argv", return_value=echo):
-            result, problem = capture._call_runner(
+            result, problem = capture.call_runner(
                 {"mode": "preflight; rm -rf /"}, self.repo, 10
             )
         self.assertEqual((result["echo"], problem), ("preflight; rm -rf /", ""))
@@ -424,7 +424,7 @@ class CaptureRunTests(CaptureTestBase):
 class CaptureEvidenceTests(CaptureTestBase):
     def capture(self, fail_at=None, phase="check", runner=None) -> dict:
         with patch.object(
-            capture, "_call_runner", side_effect=runner or fake_runner(fail_at=fail_at)
+            capture, "call_runner", side_effect=runner or fake_runner(fail_at=fail_at)
         ):
             return capture.run_capture(self.repo, ".00bot/capture/login.json", phase)
 
