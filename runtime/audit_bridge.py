@@ -41,8 +41,22 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "subcommand": "bugs",
         "command": "/00bot-audit bugs",
         "mode": "Mode R",
-        "domain": "Find new bug candidates and suggest focused verification without running project code",
+        "domain": "Find static bug candidates; --challenge prepares a counter-review without running project code",
         "reference": "skills/00bot-audit/references/bug-hunt.md",
+    },
+    {
+        "subcommand": "triage",
+        "command": "/00bot-audit triage",
+        "mode": "Mode R",
+        "domain": "Cluster sanitized failures by cohort and signature for root-cause analysis",
+        "reference": "skills/00bot-audit/references/triage.md",
+    },
+    {
+        "subcommand": "flaky",
+        "command": "/00bot-audit flaky",
+        "mode": "Mode R",
+        "domain": "Find mixed results across comparable attempts, excluding blocked checks",
+        "reference": "skills/00bot-audit/references/flaky.md",
     },
     {
         "subcommand": "security",
@@ -311,10 +325,17 @@ def run_governance_audit(workspace: Path) -> Dict[str, Any]:
 def run_bug_scan(
     workspace: Path, target: str = ".", diff_base: Optional[str] = None,
     max_files: int = 200_000, max_depth: int = 12, timeout_seconds: float = 15.0, top_n: int = 15,
+    challenge: bool = False, review: Optional[dict] = None,
 ) -> Dict[str, Any]:
+    if type(challenge) is not bool or (review is not None and not challenge):
+        raise ValueError("A counter-review requires challenge=true")
     mod = _load_script_module("zerobot_audit_bugs", AUDIT_SKILL_DIR / "scripts" / "bug_scan.py")
-    return mod.scan(workspace, target=target, diff_base=diff_base, max_files=max_files,
-                    max_depth=max_depth, timeout_seconds=timeout_seconds, top_n=top_n)
+    report = mod.scan(workspace, target=target, diff_base=diff_base, max_files=max_files,
+                      max_depth=max_depth, timeout_seconds=timeout_seconds, top_n=top_n, challenge=challenge)
+    if challenge:
+        import audit_evidence
+        audit_evidence.challenge(report, review)
+    return report
 
 
 def run_quality_scan(workspace: Path, **options: Any) -> Dict[str, Any]:

@@ -19,7 +19,7 @@ Usage:
 Bot commands:
   doctor, init, list, design, probe, run, routine-check, transcript-check,
   lessons, export, audit, skills, autopilot, factory, evolve, deliver, ui,
-  tick, schedule, capture
+  tick, schedule, capture, verify
 
 FactGate commands:
   init, check, status, version, acceptance, repair, review
@@ -31,6 +31,9 @@ Quick start:
   00bot probe <bot>                              verify a bot (names and prefixes work)
   00bot factory --workspace . --goal "..."       plan, build in parallel, verify and review
   00bot audit bugs --workspace .                 find new bug candidates without running project code
+  00bot audit bugs --challenge                   prepare a read-only counter-review
+  00bot verify bootstrap --json                  draft a project verification recipe without running it
+  00bot verify plan --recipe checks.json         inspect checks before approving a run
   00bot audit ui http://localhost:3000           check desktop and mobile
   00bot audit ui --project ./mini                check the DevTools simulator
   00bot audit ui --app android --device SERIAL   check the current app screen

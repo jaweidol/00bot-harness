@@ -112,6 +112,21 @@ export interface AutopilotVerificationStep {
   timeoutSec?: number;
 }
 
+export interface VerificationCheck extends AutopilotVerificationStep {
+  requiresService?: boolean;
+  repeat?: number;
+  maxDurationMs?: number;
+  stdoutSha256?: string;
+}
+
+export interface VerificationRecipe {
+  $schema?: string;
+  schemaVersion: 1;
+  requiredEnv?: string[];
+  service?: Omit<AutopilotVerificationStep, "id"> & { port: number };
+  checks: [VerificationCheck, ...VerificationCheck[]];
+}
+
 export interface AutopilotQueueItem {
   $schema?: string;
   schemaVersion: 1;

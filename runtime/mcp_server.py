@@ -122,7 +122,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "00bot_audit_router",
-        "description": "Inspect a target workspace's top-level traits and return the integrated 00bot-audit (18 subcommands) and 00bot-copy (6 subcommands) routing menu, Mode R / Mode W-Doc permission gates, and FactGate handoff map.",
+        "description": "Inspect a workspace and return the 00bot-audit and 00bot-copy menus, permission gates and FactGate handoff map.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -142,6 +142,8 @@ MCP_TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
+                "challenge": {"type": "boolean", "description": "Prepare rule-specific counter-review questions"},
+                "review": {"type": "object", "description": "Optional decisions for current challenge IDs"},
                 "workspace": {"type": "string", "description": "Local project root"},
                 "target": {
                     "type": "string",
@@ -316,6 +318,9 @@ SCAN_TOOLS = {
 
 
 def _run_scan_tool(scan, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    extra = {key: arguments[key] for key in ("challenge", "review") if key in arguments}
+    if extra and scan is not audit_bridge.run_bug_scan:
+        raise ValueError("Counter-review is only available for bug candidates")
     return scan(
         Path(arguments["workspace"]),
         target=arguments.get("target", "."),
@@ -324,6 +329,7 @@ def _run_scan_tool(scan, arguments: Dict[str, Any]) -> Dict[str, Any]:
         max_depth=arguments.get("max_depth", 12),
         timeout_seconds=arguments.get("timeout_seconds", 15.0),
         top_n=arguments.get("top_n", 15),
+        **extra,
     )
 
 

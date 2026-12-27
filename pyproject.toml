@@ -24,7 +24,7 @@ py-modules = [
     "tick", "work_queue", "repair_work", "scheduling", "token_usage", "exporters",
     "factory", "factory_plan", "factory_review", "factory_git", "factory_dispatch", "factory_reports",
     "factory_delivery", "factory_discovery", "factory_evaluation", "factory_routing", "factory_memory", "factory_evolution", "factory_telemetry", "acceptance_draft",
-    "factgate_bridge", "audit_bridge", "llm_runner", "mcp_server", "web_ui",
+    "factgate_bridge", "audit_bridge", "audit_evidence", "verification", "llm_runner", "mcp_server", "web_ui",
 ]
 
 [tool.setuptools.package-data]

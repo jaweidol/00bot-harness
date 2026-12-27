@@ -68,6 +68,19 @@ RULES = {
     ),
 }
 
+COUNTER_QUESTIONS = {
+    "py.tuple-assert": "Is this a deliberate tuple truth test rather than a condition and a message?",
+    "py.constant-condition": "Is this a documented unconditional branch or a temporary feature switch?",
+    "py.exception-or": "Does the first class already catch all the intended exceptions?",
+    "py.finally-return": "Does the caller require suppression, or is the return unreachable on the failing path?",
+    "conflict-marker": "Is this quoted sample text or a fixture testing conflict handling?",
+    "duplicate-key": "Does the actual consumer reject duplicates or intentionally use last-write-wins?",
+    "js.nan-comparison": "Does a local binding shadow the built-in NaN?",
+    "js.async-predicate": "Is the receiver really an Array, or a collection that awaits predicates?",
+    "js.await-foreach": "Is this a custom async iterator or are the promises joined elsewhere?",
+    "js.commander-option-shadow": "Are positional options enabled before parsing, or is the child flag unreachable?",
+}
+
 
 def _python_checks(source: str):
     with warnings.catch_warnings():
@@ -346,7 +359,7 @@ def walk(
 class _Scan:
     """What one bug scan has read so far: findings, counts, gaps and budgets."""
 
-    def __init__(self, tree, blobs: dict):
+    def __init__(self, tree, blobs: dict, challenge: bool = False):
         self.tree = tree
         self.blobs = blobs
         self.gaps = Counter()
@@ -356,6 +369,7 @@ class _Scan:
         self.unchanged = 0
         self.source_bytes = 0
         self.text_bytes = 0
+        self.digests = {} if challenge else None
 
     def add(self, path: Path, name: str) -> bool:
         """Check one file. Returns False once a byte budget is spent."""
@@ -375,6 +389,8 @@ class _Scan:
 
     def _is_unchanged(self, name: str, data: bytes) -> bool:
         """True when the file matches its blob at the diff base."""
+        if self.digests is not None:
+            self.digests[name] = hashlib.sha256(data).hexdigest()
         if name not in self.blobs:
             return False
         digest = hashlib.sha256 if len(self.tree) == 64 else hashlib.sha1
@@ -439,6 +455,7 @@ def scan(
     max_depth: int = 12,
     timeout_seconds: float = 15.0,
     top_n: int = 15,
+    challenge: bool = False,
 ) -> dict:
     if (
         type(max_files) is not int
@@ -463,7 +480,7 @@ def scan(
         if diff_base is not None
         else (None, {}, None)
     )
-    run = _Scan(tree, blobs)
+    run = _Scan(tree, blobs, challenge)
     for path in walk(
         start,
         max_files=max_files,
@@ -499,6 +516,10 @@ def scan(
         message, verify = RULES[rule]
         findings.append({"file": name, "line": line, "rule": rule, "evidence": "static",
                          "message": message, "verify": verify, **({"relatedLine": related} if related else {})})
+        if challenge:
+            key = json.dumps([name, run.digests[name], line, rule, related, len(findings)])
+            findings[-1]["challenge"] = {"id": hashlib.sha256(key.encode()).hexdigest(),
+                                         "question": COUNTER_QUESTIONS[rule], "verdict": "unresolved"}
     scanned = sum(counts.values())
     if not scanned and not gaps and tree is None:
         gaps["no_supported_files"] = 1

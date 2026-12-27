@@ -4,12 +4,12 @@
 
 | Skill | Scope & Progressive-Disclosure Subcommands |
 | --- | --- |
-| `00bot-audit` | Read-only audits (`health`, `bugs`, `security`, `code`, `structure`, `ui`, `db`, `perf`, `pipeline`, `test`, `image`, `anatomy`, `physics`, `image-text`, `image-compare`) + `Mode W-Doc` doc governance (`design-docs`, `agents`, `skill-repo`) |
+| `00bot-audit` | Read-only audits (`health`, `bugs`, `triage`, `flaky`, `security`, `code`, `structure`, `ui`, `db`, `perf`, `pipeline`, `test`, `image`, `anatomy`, `physics`, `image-text`, `image-compare`) + `Mode W-Doc` doc governance (`design-docs`, `agents`, `skill-repo`) |
 | `00bot-copy` | De-AI rewriting, reader-facing editorial, prose-tone, collaboration-message distillation, and compliance suite (`review`, deterministic `tone` signals and before/after comparison, `collaboration`, `polish`, `draft`, `rules` for `COPY_RULES.md`) |
-| `00bot-bot` | Single-purpose bot design & 4-probe verification (`design`, `probe`), routine/transcript healthchecks, Make-Bot-UI webhook gateway, and `poteto-mode` discipline |
-| `00bot-spec` | FactGate version registration (`version`) and OpenSpec change lifecycle (`explore`, `propose`, `apply`, `archive`) |
+| `00bot-bot` | Single-purpose bot design & 4-probe verification (`design`, `probe`), maintenance plans (`maintain`), routine/transcript healthchecks, Make-Bot-UI webhook gateway, and `poteto-mode` discipline |
+| `00bot-spec` | Decision gaps and measurable outcomes (`interview`, `goal`), FactGate version registration (`version`) and OpenSpec change lifecycle (`explore`, `propose`, `apply`, `archive`) |
 | `00bot-diagnose` | Runtime request-chain boundary tracing (`request`), FFmpeg decoded-frame recording timelines (`video`), and authorized Android/iOS layered validation (`device`) |
-| `00bot-gate` | FactGate local vs formal acceptance (`verify`, `acceptance`, `handoff`), `shell=False` red-green-regression Repair Cases (`repair`), production release closure (`release`), artifact intake (`artifact`), knowledge capture (`knowledge`), and non-production fixture/notification/route/import plans (`plan`) |
+| `00bot-gate` | [Verification recipes and repeated corrections](verification-recipes.md) (`bootstrap`, `learn`), focused checks vs formal acceptance and risk reports (`verify`, `acceptance`, `handoff`), `shell=False` Repair Cases (`repair`), release closure (`release`), artifacts (`artifact`), knowledge (`knowledge`), non-production test plans (`plan`) |
 
 ## Bug discovery
 

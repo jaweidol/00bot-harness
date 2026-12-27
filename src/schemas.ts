@@ -6,13 +6,14 @@ import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.
 import type { FormatsPlugin } from "ajv-formats";
 
 import { error } from "./diagnostics.js";
-import type { AutopilotQueueItem, Diagnostic } from "./types.js";
+import type { AutopilotQueueItem, AutopilotVerificationStep, Diagnostic, VerificationRecipe } from "./types.js";
 
 export type SchemaName =
   | "config"
   | "version"
   | "evidence"
   | "autopilot-queue-item"
+  | "verification-recipe"
   | "capture-plan"
   | "capture-record"
   | "repair-case"
@@ -58,32 +59,50 @@ function formatError(name: SchemaName, item: ErrorObject): Diagnostic {
   };
 }
 
-function validateQueueSteps(item: AutopilotQueueItem, schemaId: string): Diagnostic[] {
+function validateSteps(steps: AutopilotVerificationStep[], name: SchemaName, schemaId: string): Diagnostic[] {
   const executable = ajv.getSchema(`${schemaId}#/$defs/executable`);
-  if (!executable) throw new Error("Autopilot queue schema is missing its executable definition");
+  if (!executable) throw new Error(`${name} schema is missing its executable definition`);
+  const field = name === "verification-recipe" ? "checks" : "verify";
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
-  for (const [index, step] of item.verify.entries()) {
+  for (const [index, step] of steps.entries()) {
     if (seen.has(step.id)) {
-      diagnostics.push(error("schema.autopilot-queue-item.duplicate-id", "Duplicate verification step id", `/verify/${index}/id`));
+      diagnostics.push(error(`schema.${name}.duplicate-id`, "Duplicate verification step id", `/${field}/${index}/id`));
     }
     seen.add(step.id);
     if (!executable(step.argv[0])) {
       diagnostics.push(error(
-        "schema.autopilot-queue-item.executable",
+        `schema.${name}.executable`,
         "Expected a command name or a worktree-relative executable",
-        `/verify/${index}/argv/0`,
+        `/${field}/${index}/argv/0`,
       ));
     }
   }
   return diagnostics;
 }
 
+function validateRecipe(recipe: VerificationRecipe, schemaId: string): Diagnostic[] {
+  const issues = validateSteps(recipe.checks, "verification-recipe", schemaId);
+  if (recipe.checks.some(check => check.requiresService) !== Boolean(recipe.service)) {
+    issues.push(error("schema.verification-recipe.service", "A service and a dependent check must be supplied together", "/service"));
+  }
+  if (recipe.service) {
+    const executable = ajv.getSchema(`${schemaId}#/$defs/executable`);
+    if (!executable?.(recipe.service.argv[0])) {
+      issues.push(error("schema.verification-recipe.executable", "Expected a project-local executable or command name", "/service/argv/0"));
+    }
+  }
+  if (recipe.checks.reduce((total, check) => total + (check.repeat ?? 1), 0) > 100) {
+    issues.push(error("schema.verification-recipe.attempts", "At most 100 total check attempts", "/checks"));
+  }
+  return issues;
+}
+
 export function validateSchema(name: SchemaName, value: unknown): Diagnostic[] {
   const validate = validator(name);
   if (!validate(value)) return (validate.errors ?? []).map((item) => formatError(name, item));
-  if (name === "autopilot-queue-item") {
-    return validateQueueSteps(value as AutopilotQueueItem, (validate.schema as { $id: string }).$id);
-  }
+  const schemaId = (validate.schema as { $id: string }).$id;
+  if (name === "autopilot-queue-item") return validateSteps((value as AutopilotQueueItem).verify, name, schemaId);
+  if (name === "verification-recipe") return validateRecipe(value as VerificationRecipe, schemaId);
   return [];
 }

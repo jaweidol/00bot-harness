@@ -13,6 +13,14 @@
         "find a bug",
         "bug hunt",
         "bug scan",
+        "challenge bug findings",
+        "反证审查",
+        "故障归并",
+        "根因归并",
+        "failure triage",
+        "flaky tests",
+        "不稳定测试",
+        "偶发失败",
         "look for bugs",
         "找 bug",
         "找bug",
@@ -128,9 +136,28 @@
         },
         {
           "id": "bugs",
-          "aliases": ["bugs", "bug", "找bug", "查bug", "找缺陷", "排查缺陷"],
+          "aliases": ["bugs", "bug", "找bug", "查bug", "找缺陷", "排查缺陷", "反证审查"],
           "triggers": ["find bugs", "find a bug", "bug hunt", "bug scan", "look for bugs", "找 bug", "查 bug", "有哪些 bug", "有哪些bug"],
-          "references": ["skills/00bot-audit/references/bug-hunt.md"],
+          "references": ["skills/00bot-audit/references/counter-review.md", "skills/00bot-audit/references/bug-hunt.md"],
+          "referenceTriggers": {
+            "skills/00bot-audit/references/counter-review.md": ["--challenge", "challenge bug findings", "反证审查", "排除误报"]
+          },
+          "mode": "read-only",
+          "priority": 95
+        },
+        {
+          "id": "triage",
+          "aliases": ["triage", "故障归并", "根因归并"],
+          "triggers": ["failure triage", "cluster failures", "批量故障", "合并重复故障"],
+          "references": ["skills/00bot-audit/references/triage.md"],
+          "mode": "read-only",
+          "priority": 95
+        },
+        {
+          "id": "flaky",
+          "aliases": ["flaky", "不稳定测试", "偶发失败"],
+          "triggers": ["flaky tests", "intermittent failures", "测试时好时坏"],
+          "references": ["skills/00bot-audit/references/flaky.md"],
           "mode": "read-only",
           "priority": 95
         },
@@ -285,6 +312,9 @@
         "design a bot",
         "single-purpose bot",
         "meta-bot",
+        "定期维护",
+        "定时回归",
+        "scheduled maintenance",
         "routine healthcheck",
         "transcript healthcheck",
         "bot fleet",
@@ -293,6 +323,14 @@
         "单职责 bot"
       ],
       "routes": [
+        {
+          "id": "maintain",
+          "aliases": ["maintain", "定期维护", "定时回归"],
+          "triggers": ["scheduled maintenance", "recurring verification", "周期巡检"],
+          "references": ["skills/00bot-bot/references/maintenance.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
         {
           "id": "design",
           "aliases": ["design", "probe", "设计", "探针"],
@@ -499,6 +537,14 @@
       "entry": "skills/00bot-gate/SKILL.md",
       "intent": [
         "factgate",
+        "verification recipe",
+        "自验证配方",
+        "项目自验证",
+        "运行态验证",
+        "重复纠正",
+        "repeated corrections",
+        "风险交接",
+        "risk handoff",
         "acceptance evidence",
         "repair case",
         "red green regression",
@@ -511,8 +557,24 @@
       ],
       "routes": [
         {
+          "id": "bootstrap",
+          "aliases": ["bootstrap", "自验证配方", "项目自验证"],
+          "triggers": ["verification recipe", "project runbook", "启动配方"],
+          "references": ["skills/00bot-gate/references/verification-bootstrap.md"],
+          "mode": "read-only",
+          "priority": 95
+        },
+        {
+          "id": "learn",
+          "aliases": ["learn", "重复纠正"],
+          "triggers": ["repeated corrections", "提炼纠正规则"],
+          "references": ["skills/00bot-gate/references/learn.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
+        {
           "id": "verify",
-          "aliases": ["verify", "focused verification", "验证", "定向验证"],
+          "aliases": ["verify", "focused verification", "验证", "定向验证", "运行态验证"],
           "triggers": ["single page verification", "single api verification", "focused defect check", "单页面验证", "单接口验证"],
           "references": ["skills/00bot-gate/references/local-verification.md"],
           "mode": "read-only",
@@ -532,7 +594,7 @@
         {
           "id": "handoff",
           "aliases": ["handoff", "交接", "交付报告"],
-          "triggers": ["acceptance report", "evidence-backed handoff", "验收报告", "证据交接"],
+          "triggers": ["acceptance report", "evidence-backed handoff", "验收报告", "证据交接", "风险交接", "risk handoff"],
           "references": [
             "skills/00bot-gate/assets/report-template.md",
             "skills/00bot-gate/references/evidence-and-conclusions.md"
@@ -582,6 +644,12 @@
       "entry": "skills/00bot-spec/SKILL.md",
       "intent": [
         "openspec",
+        "需求盲区",
+        "需求采访",
+        "requirements interview",
+        "量化目标",
+        "目标契约",
+        "measurable goal",
         "software proposal",
         "specification change",
         "register version",
@@ -590,6 +658,22 @@
         "版本立项"
       ],
       "routes": [
+        {
+          "id": "interview",
+          "aliases": ["interview", "需求盲区", "需求采访"],
+          "triggers": ["requirements interview", "decision gaps", "开工前提问"],
+          "references": ["skills/00bot-spec/references/interview.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
+        {
+          "id": "goal",
+          "aliases": ["goal", "量化目标", "目标契约"],
+          "triggers": ["measurable goal", "success thresholds", "量化验收指标"],
+          "references": ["skills/00bot-spec/references/goal.md"],
+          "mode": "read-only",
+          "priority": 90
+        },
         {
           "id": "version",
           "aliases": ["version", "register", "版本", "立项"],

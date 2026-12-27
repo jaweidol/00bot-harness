@@ -1501,6 +1501,8 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
         choices=[
             "menu",
             "bugs",
+            "triage",
+            "flaky",
             "ui",
             "quality",
             *audit_bridge.IMAGE_AUDITS,
@@ -1527,7 +1529,7 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
     p_audit.add_argument(
         "--review-stdin",
         action="store_true",
-        help="Image modes: validate the completed review object from stdin (JSON)",
+        help="Validate image review or bugs --challenge decisions from stdin (JSON)",
     )
     p_audit.add_argument(
         "--compare-json",
@@ -1596,6 +1598,8 @@ def _has_ui_options(args: argparse.Namespace) -> bool:
 
 def _add_audit_scan_options(p_audit: argparse.ArgumentParser) -> None:
     """Scan options and budgets for source, page and artifact checks."""
+    p_audit.add_argument("--challenge", action="store_true", help="Bugs: prepare counter-review or match --review-stdin decisions")
+    p_audit.add_argument("--observations-stdin", action="store_true", help="Triage/flaky: read sanitized verification JSON from stdin")
     p_audit.add_argument(
         "--baseline", metavar="RUN_ID",
         help="UI: compare pixels with an earlier UI run in this workspace",
@@ -1819,7 +1823,9 @@ def _main(argv: List[str]) -> int:
 
     # lessons
     p_lessons = sub.add_parser("lessons", help="View or record Test-and-Keep lessons (TRY -> KEEP)")
-    p_lessons.add_argument("--add-rule", default="", help="Rule text to record")
+    lesson_action = p_lessons.add_mutually_exclusive_group()
+    lesson_action.add_argument("--add-rule", default="", help="Rule text to record")
+    lesson_action.add_argument("--suggest-stdin", action="store_true", help="Group sanitized corrections without writing lessons")
     p_lessons.add_argument("--bot", default="00bot", help="Bot ID where lesson was observed")
     p_lessons.add_argument("--evidence", default="Verified via 4-probe check", help="Empirical evidence")
     p_lessons.add_argument("--status", default="TRY", choices=["TRY", "KEEP"], help="Initial status (TRY promotes to KEEP on 2nd bot)")
@@ -1979,6 +1985,12 @@ def _main(argv: List[str]) -> int:
     # audit (00bot-audit & 00bot-copy routing + deterministic stdlib probes)
     p_audit = _add_audit_parser(sub)
 
+    p_verify = sub.add_parser("verify", help="Draft, inspect or explicitly run a local verification recipe")
+    p_verify.add_argument("action", choices=["bootstrap", "plan", "run"])
+    p_verify.add_argument("--workspace", default=".", help="Trusted local project root")
+    p_verify.add_argument("--recipe", help="Project-relative JSON recipe for plan or run")
+    p_verify.add_argument("--approve", help="Run only: exact digest of the reviewed recipe; commands run with local privileges")
+
     p_skills = sub.add_parser(
         "skills",
         help="Inspect the lightweight Skill catalog or route one task to a bounded Skill capsule",
@@ -2114,7 +2126,15 @@ def _main(argv: List[str]) -> int:
         return 0
 
     if args.cmd == "lessons":
-        if args.add_rule:
+        if args.suggest_stdin:
+            import audit_evidence
+
+            try:
+                emit(audit_evidence.suggest_lessons(audit_evidence.read_input(sys.stdin.buffer)))
+            except ValueError as exc:
+                emit({"error": str(exc), "written": False})
+                return 2
+        elif args.add_rule:
             res = record_lesson(args.bot, args.add_rule, args.evidence, args.status)
             emit(res)
         else:
@@ -2134,6 +2154,18 @@ def _main(argv: List[str]) -> int:
             print(f"00bot: {exc}", file=sys.stderr)
             return 2
         return 0
+
+    if args.cmd == "verify":
+        import verification
+
+        try:
+            result, code = verification.execute(Path(args.workspace), args.action, args.recipe, args.approve)
+        except (ValueError, OSError, RuntimeError) as exc:
+            message = str(exc) if isinstance(exc, ValueError) else "Cannot access verification workspace or recipe"
+            emit({"kind": "00bot-verification", "outcome": "refused", "error": message})
+            return 2
+        emit(result)
+        return code
 
     if args.cmd == "skills":
         import skill_router
@@ -2287,20 +2319,28 @@ def _main(argv: List[str]) -> int:
         return 0
 
     if args.cmd == "audit":
+        if args.challenge and (args.action != "bugs" or args.enqueue):
+            p_audit.error("--challenge requires audit bugs without --enqueue")
+        if args.observations_stdin != (args.action in ("triage", "flaky")):
+            p_audit.error("audit triage and flaky require --observations-stdin")
         if args.action == "ui":
             return _run_audit_ui(args, emit)
         if _has_ui_options(args):
             p_audit.error("URL, baseline, host and screen options require audit ui")
         if args.action in audit_bridge.IMAGE_AUDITS:
             return _run_audit_image(args, emit)
-        if args.before is not None or args.review_stdin:
-            p_audit.error("--before and --review-stdin require an image audit")
+        if args.before is not None or (args.review_stdin and not args.challenge):
+            p_audit.error("--before requires an image audit; --review-stdin requires an image audit or bugs --challenge")
+        import audit_evidence
+
         ws = Path(args.workspace).resolve()
         if args.action == "bugs":
             try:
                 res = audit_bridge.run_bug_scan(
                     ws, target=args.target, diff_base=args.diff_base, max_files=args.max_files,
                     max_depth=args.max_depth, timeout_seconds=args.timeout, top_n=args.top,
+                    challenge=args.challenge,
+                    review=audit_evidence.read_input(sys.stdin.buffer) if args.review_stdin else None,
                 )
                 if args.enqueue and res.get("ok"):
                     import factory_backlog
@@ -2317,6 +2357,13 @@ def _main(argv: List[str]) -> int:
             p_audit.error(error)
         if args.action == "quality":
             return _run_audit_quality(args, ws, emit)
+        if args.observations_stdin:
+            try:
+                emit(audit_evidence.summarize(args.action, audit_evidence.read_input(sys.stdin.buffer)))
+            except ValueError as exc:
+                emit({"kind": f"00bot-audit/{args.action}", "error": str(exc)})
+                return 2
+            return 0
         if args.action == "menu":
             res = audit_bridge.build_audit_menu(ws)
             emit(res)

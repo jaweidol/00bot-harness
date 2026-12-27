@@ -4,7 +4,7 @@ description: >-
   Design, verify, monitor, and host single-purpose bots with the 00bot harness:
   4-Part Bot Rubric intake, CreateAgent + 4-probe Test-and-Keep verification,
   Monday routine-healthcheck (token & wake waste), weekday transcript-healthcheck
-  (friction clustering), local Make-Bot-UI signed webhook dashboard, and
+  (friction clustering), scheduled maintenance planning (定期维护), local Make-Bot-UI signed webhook dashboard, and
   poteto-mode engineering discipline. Use when designing or auditing bots,
   checking routine or transcript health, configuring the local webhook UI, or
   applying poteto-mode discipline (当用户创建、评估、巡检单职责 Bot、优化定时唤醒 Token 浪费、扫描对话摩擦或配置本地 Webhook 面板时触发).
@@ -16,6 +16,7 @@ Use `<skill-dir>` as the base directory and load only the reference matching the
 
 | Subcommand | Intent / Scope | Reference (`<skill-dir>`) |
 | :--- | :--- | :--- |
+| `maintain` | Plan bounded, scan-only recurring project checks; no installation or remote writes | [references/maintenance.md](references/maintenance.md) |
 | `design` / `probe` | Design or refactor a single-purpose bot with the 4-Part Bot Rubric and run the 4-probe Test-and-Keep loop (`00bot design`, `00bot probe`) | [references/design-and-probes.md](references/design-and-probes.md) |
 | `healthcheck` | Run `routine-healthcheck` (`00bot routine-check`) or `transcript-healthcheck` (`00bot transcript-check`) to cut token waste and cluster repeated friction | [references/fleet-healthchecks.md](references/fleet-healthchecks.md) |
 | `ui` | Host or configure the local `web_ui.py` dashboard, `secret-request` sender-key isolation, and untrusted `<webhook_event>` wake relay | [references/make-bot-ui.md](references/make-bot-ui.md) |

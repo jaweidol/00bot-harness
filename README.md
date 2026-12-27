@@ -180,6 +180,18 @@ Describe the steps that show a bug in a capture plan, a JSON file under `.00bot/
 
 `compare` returns `reproduced-and-fixed` only when the same plan failed at one clean commit and passed at a different clean commit. Screenshots and video stay under `ZEROBOT_HOME`. The record in the project (`.factgate/captures/` or `.00bot/captures/`) keeps only file names, SHA-256 digests and sizes, and `verify` checks that the local media still match. Plans use steps such as `goto`, `fill`, `click` and `expectText`, never scripts. Only `localhost`, `.localhost` and `.test` hosts are visited unless you pass `--allow-host`, and other requests are blocked and counted. Playwright is optional: install `playwright` or `playwright-core` in the project, or set `ZEROBOT_PLAYWRIGHT`. `capture run` exits `0` on pass, `1` on fail and `2` when blocked, so a Repair Case can use it as its reproduction command. Plans are committed with the project, so use test data only.
 
+### Verify a project against a measurable goal
+
+Start with `/00bot-spec interview` for decisions, `/00bot-spec goal` for thresholds and `/00bot-gate bootstrap` for the check plan. These chat modes do not run the project. In a trusted project:
+
+```sh
+00bot verify bootstrap --json
+00bot verify plan --recipe checks.json --json
+00bot verify run --recipe checks.json --approve REVIEWED_DIGEST --json
+```
+
+Review and save the draft as a new `checks.json` before the second command. Only `run` executes the recipe. See [examples, approval and exit codes](docs/verification-recipes.md). `00bot audit bugs --challenge` prepares counter-review without running the target. `audit triage` and `audit flaky` analyze existing results. Local checks are not formal acceptance.
+
 ### Run the software factory in your browser
 
 From a trusted Git project, start the local console with an authenticated Codex CLI. Open the link printed at startup. From the 00bot-harness checkout, `pnpm start` also starts the console.

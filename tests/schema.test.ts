@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { validateSchema, type AutopilotQueueItem, type AutopilotVerificationStep } from "../src/index.js";
+import { validateSchema, type AutopilotQueueItem, type AutopilotVerificationStep, type VerificationRecipe } from "../src/index.js";
 import { config, evidence, version } from "./helpers.js";
 
 describe("public schemas", () => {
@@ -31,6 +31,35 @@ describe("public schemas", () => {
     const invalid = structuredClone(version);
     invalid.version = "1.0";
     expect(validateSchema("version", invalid)).not.toEqual([]);
+  });
+});
+
+describe("verification recipe schema", () => {
+  const recipe: VerificationRecipe = {
+    schemaVersion: 1,
+    requiredEnv: ["TEST_PORT"],
+    service: { argv: ["pnpm", "start"], port: 3000 },
+    checks: [{ id: "login", argv: ["pnpm", "test"], requiresService: true, repeat: 2, maxDurationMs: 5000 }],
+  };
+
+  it("accepts approved-scope checks with independent output and timing constraints", () => {
+    expect(validateSchema("verification-recipe", recipe)).toEqual([]);
+    expect(validateSchema("verification-recipe", {
+      schemaVersion: 1, checks: [{ id: "bytes", argv: ["node", "export.js"], stdoutSha256: "f".repeat(64) }],
+    })).toEqual([]);
+  });
+
+  it.each([
+    { checks: [] }, { checks: [...recipe.checks, ...recipe.checks] },
+    { service: { argv: ["start"], port: null } }, { service: { argv: ["../start"], port: 5000 } },
+    { service: undefined }, { requiredEnv: ["NAME=value"] }, { extra: "untrusted" },
+    { checks: [{ ...recipe.checks[0], argv: ["../run"] }] },
+    { checks: [{ ...recipe.checks[0], argv: ["run", "&&", "next"] }] },
+    { checks: [{ ...recipe.checks[0], requiresService: false }] },
+    { checks: [{ ...recipe.checks[0], repeat: 21 }] },
+    { checks: Array.from({ length: 6 }, (_, index) => ({ ...recipe.checks[0], id: `id${index}`, repeat: 20 })) },
+  ])("rejects incomplete or unsafe checks: %j", change => {
+    expect(validateSchema("verification-recipe", { ...recipe, ...change })).not.toEqual([]);
   });
 });
 

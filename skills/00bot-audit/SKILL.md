@@ -1,6 +1,7 @@
 ---
 name: 00bot-audit
 description: >-
+  故障归并、反证审查与不稳定测试分析。
   Full-spectrum repository audit, refactoring blueprint, and Agent/Design documentation
   governance suite covering visual QA of generated images (extra hands, proportions, physics,
   text direction, before/after edits), proactive bug discovery, health checks, security boundaries, code quality & complexity,
@@ -23,7 +24,7 @@ metadata:
 ## 1. 意图路由与按需加载（Progressive Disclosure）
 
 ### 无参数或帮助发现（Menu Mode）
-当用户仅输入 `/00bot-audit`、`$00bot-audit`、`/00bot-audit help` / `list` 或询问“有哪些功能/专项”时，**不自动执行任何审计或修改**。先快速扫描目标仓库顶层目录特征（如是否含前端代码、数据库迁移、批处理脚本/数据产物目录、`tests/`、`AGENTS.md` 或 `SKILL.md`），然后输出按 `Mode R`（只读 15 项）与 `Mode W-Doc`（改文档 3 项）分组的能力菜单（含编号、短子命令、权限门禁与核心职责），并标出最适合当前仓库的 2～3 项推荐，提示用户回复编号、短子命令或自然语言即可启动。
+当用户仅输入 `/00bot-audit`、`$00bot-audit`、`/00bot-audit help` / `list` 或询问“有哪些功能/专项”时，**不自动执行任何审计或修改**。先快速扫描目标仓库顶层目录特征（如是否含前端代码、数据库迁移、批处理脚本/数据产物目录、`tests/`、`AGENTS.md` 或 `SKILL.md`），然后输出按 `Mode R`（只读 17 项）与 `Mode W-Doc`（改文档 3 项）分组的能力菜单（含编号、短子命令、权限门禁与核心职责），并标出最适合当前仓库的 2～3 项推荐，提示用户回复编号、短子命令或自然语言即可启动。
 
 ### 短子命令与自然语言路由表
 根据用户子命令或自然语言诉求匹配下表，**仅读取当次任务命中的参考文件**（单一诉求通常命中 1～2 份，显式多专项组合时加载全部命中专项），不预加载无关专项，并严格保留各自所属的权限门禁：
@@ -31,7 +32,9 @@ metadata:
 | 子命令 | 用户意图 / 审计领域 | 权限门禁 | 按需读取的专项规程（相对 `<skill-dir>`） |
 | :--- | :--- | :--- | :--- |
 | `health` | 全局项目体检、未知风险初筛、排期摸底 | `Mode R`（严格只读） | [references/health-check.md](references/health-check.md) |
-| `bugs` | 主动找 Bug：无需已知故障或 Repair Case，从源码和行为约定提出反例，区分候选和复现 | `Mode R`（严格只读） | [references/bug-hunt.md](references/bug-hunt.md) |
+| `bugs` | 主动找 Bug，区分候选和复现。仅 `--challenge` 或明确要求反证时加读反证规程 | `Mode R`（严格只读） | [references/bug-hunt.md](references/bug-hunt.md) + [反证规程](references/counter-review.md) |
+| `triage` | 批量故障归并、定位共同的首个失败边界 | `Mode R` | [references/triage.md](references/triage.md) |
+| `flaky` | 从多轮证据区分偶发失败、稳定失败和环境阻塞 | `Mode R` | [references/flaky.md](references/flaky.md) |
 | `security` | 安全漏洞、鉴权/多租户越权、密钥脱敏、注入/SSRF、供应链与 AI 工具边界 | `Mode R`（严格只读） | [references/security-boundary.md](references/security-boundary.md) |
 | `code` | 编码正确性、并发/异常/精度边界、非必要复杂度与过度设计减法 | `Mode R`（严格只读） | [references/code-quality.md](references/code-quality.md) |
 | `structure` | 代码目录归属、巨石文件拆分、微文件合并、单向 DAG 依赖重组蓝图 | `Mode R`（严格只读） | [references/module-structure.md](references/module-structure.md) |

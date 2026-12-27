@@ -216,6 +216,18 @@ bash install.sh
 00bot autopilot --workspace /path/to/your-project --goal "补齐订单分片路由单测并通过校验"
 ```
 
+### 让项目按量化目标自验证
+
+聊天里用 `/00bot-spec interview` 排查需求盲区，`/00bot-spec goal` 明确成功指标与不可破坏的行为，`/00bot-gate bootstrap` 起草自验证配方。以上均不自动执行项目。在可信的项目目录中：
+
+```sh
+00bot verify bootstrap --json
+00bot verify plan --recipe checks.json --json
+00bot verify run --recipe checks.json --approve REVIEWED_DIGEST --json
+```
+
+先检查第一步的草稿，补齐缺项并另存为新的 `checks.json`。只有第三步会执行，需把 `REVIEWED_DIGEST` 换成审核过的配方摘要。详见[配方示例、授权与退出码](docs/verification-recipes.zh-CN.md)。用 `00bot audit bugs --challenge` 准备反证问题，`audit triage` 与 `audit flaky` 只读分析已有结果。局部验证不能替代正式验收。
+
 ### 在浏览器中运行软件工厂
 
 登录 Codex CLI 后，从可信 Git 项目启动本地控制台，再打开启动时打印的链接。在 00bot-harness 仓库中也可用 `pnpm start` 启动。
@@ -308,7 +320,7 @@ bash install.sh
 ├── runtime/                      # Python 控制面源码 (harness, autopilot, factory, mcp_server, web_ui, bridges)
 ├── src/ + schemas/               # TypeScript 证据面源码与 JSON Schema (FactGate 核心)
 ├── skills/                       # 【给 AI 按需加载的 6 大技能包】（内含 30+ 份细分 references/*.md，人无需逐篇翻阅）
-│   ├── 00bot-audit/              #   ├─ 18 个专项，含图片质检、主动找 Bug、治理校验与产物分布探针
+│   ├── 00bot-audit/              #   ├─ 20 个专项，含主动找 Bug、故障归并、不稳定测试与图片质检
 │   ├── 00bot-copy/               #   ├─ 7 份文案审校/文风体检/协作蒸馏/润色/起草/合规预设子规程
 │   ├── 00bot-bot/                #   ├─ 4 份机器人设计/巡检/UI/poteto 纪律子规程
 │   ├── 00bot-diagnose/           #   ├─ 5 份请求链路/录屏抽帧/Android & iOS 真机规程

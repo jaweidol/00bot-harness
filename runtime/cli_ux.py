@@ -480,6 +480,8 @@ def _render_transcript(d: Dict[str, Any]) -> List[str]:
 
 
 def _render_lessons(d: Dict[str, Any]) -> List[str]:
+    if "written" in d:
+        return [json.dumps(d, indent=2, ensure_ascii=False)]
     if "lessons" in d:
         rows = d["lessons"]
         if not rows:
@@ -630,6 +632,10 @@ def _render_audit(data: Dict[str, Any]) -> List[str]:
         ]
         if scope.get("diffBase"):
             lines.append(f"  Changed files vs tree {scope['diffBase'][:12]}")
+        if "counterReview" in data:
+            review = data["counterReview"]
+            lines.append(f"  Counter-review ({review['source']}): refuted={review['refuted']} "
+                         f"survives={review['survives']} unresolved={review['unresolved']}")
         if data["gaps"]:
             lines.append(yellow("  Coverage gaps: " + ", ".join(f"{key}={count}" for key, count in data["gaps"].items())))
         for row in data["findings"]:
@@ -639,6 +645,9 @@ def _render_audit(data: Dict[str, Any]) -> List[str]:
                 f"    {row['message']}",
                 f"    Verify: {row['verify']}",
             ])
+            if "challenge" in row:
+                item = row["challenge"]
+                lines.append(f"    Challenge ({item['verdict']}): {item['question']}")
         if data["total"] > len(data["findings"]):
             lines.append(f"  Showing {len(data['findings'])} of {data['total']}; narrow --target or increase --top.")
         return lines
