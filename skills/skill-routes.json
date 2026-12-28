@@ -64,6 +64,34 @@
         "图中文字方向",
         "修图前后",
         "code review",
+        "diff review",
+        "review this diff",
+        "review uncommitted changes",
+        "focused review",
+        "overengineering",
+        "独立验收",
+        "复核改动",
+        "变更复核",
+        "复核未提交",
+        "diff 复核",
+        "聚焦体检",
+        "聚焦审查",
+        "过度设计",
+        "权限判断",
+        "横切规则",
+        "工具归档",
+        "影子检查",
+        "轻装测试",
+        "测试瘦身",
+        "契约矩阵",
+        "控件复用",
+        "跨页交互",
+        "首屏数据裁剪",
+        "大表瘦身",
+        "多级缓存",
+        "技能治理",
+        "只读评估",
+        "全局体检",
         "repository health",
         "inspect repository",
         "security review",
@@ -128,8 +156,8 @@
       "routes": [
         {
           "id": "health",
-          "aliases": ["health", "audit", "inspect", "体检", "全局审查"],
-          "triggers": ["repository health", "unknown risk", "project check", "项目体检", "风险初筛"],
+          "aliases": ["health", "全局体检", "项目体检", "全局审查"],
+          "triggers": ["repository health", "inspect repository", "unknown risk", "project check", "全局审计", "风险初筛"],
           "references": ["skills/00bot-audit/references/health-check.md"],
           "mode": "read-only",
           "priority": 80
@@ -164,15 +192,15 @@
         {
           "id": "security",
           "aliases": ["security", "auth", "permissions", "安全", "鉴权", "授权"],
-          "triggers": ["security boundary", "tenant isolation", "vulnerability", "secret leak", "权限越权", "密钥泄露"],
+          "triggers": ["security boundary", "tenant isolation", "vulnerability", "secret leak", "权限越权", "密钥泄露", "首屏数据裁剪"],
           "references": ["skills/00bot-audit/references/security-boundary.md"],
           "mode": "read-only",
           "priority": 100
         },
         {
           "id": "code",
-          "aliases": ["code", "quality", "complexity", "代码质量", "复杂度"],
-          "triggers": ["code quality", "incorrect behavior", "concurrency edge case", "过度设计", "异常边界"],
+          "aliases": ["code", "quality", "complexity", "代码质量", "复杂度", "diff", "focus", "独立验收", "过度设计"],
+          "triggers": ["code quality", "incorrect behavior", "concurrency edge case", "overengineering", "review uncommitted changes", "focused review", "聚焦体检", "聚焦审查", "代码审查", "异常边界", "复核改动", "复核未提交", "变更复核"],
           "references": ["skills/00bot-audit/references/code-quality.md"],
           "mode": "read-only",
           "priority": 80
@@ -180,7 +208,7 @@
         {
           "id": "structure",
           "aliases": ["structure", "modules", "architecture", "结构", "模块", "架构"],
-          "triggers": ["module ownership", "dependency graph", "split monolith", "目录重组", "依赖重组"],
+          "triggers": ["module ownership", "dependency graph", "split monolith", "目录重组", "依赖重组", "权限判断", "横切规则", "工具归档", "规则归属"],
           "references": ["skills/00bot-audit/references/module-structure.md"],
           "mode": "read-only",
           "priority": 80
@@ -191,7 +219,7 @@
           "triggers": [
             "visual hierarchy", "responsive layout", "style coupling", "视觉层级", "响应式",
             "前端体检", "页面体检", "移动端适配", "布局溢出", "按钮遮挡",
-            "小程序界面体检", "App 界面体检", "跨平台界面体检"
+            "小程序界面体检", "App 界面体检", "跨平台界面体检", "控件复用", "跨页交互"
           ],
           "references": ["skills/00bot-audit/references/frontend-ui-audit.md"],
           "mode": "read-only",
@@ -203,7 +231,7 @@
           "triggers": [
             "query plan", "index audit", "transaction idempotency", "transaction optimization",
             "connection pool exhaustion", "索引审计", "事务幂等", "事务优化", "事务性能",
-            "提交结果未知", "连接池耗尽", "连接池排队", "慢查询"
+            "提交结果未知", "连接池耗尽", "连接池排队", "慢查询", "大表瘦身", "物理回收"
           ],
           "references": [
             "skills/00bot-audit/references/mysql-transactions.md",
@@ -218,7 +246,7 @@
         {
           "id": "perf",
           "aliases": ["perf", "performance", "latency", "性能", "延迟"],
-          "triggers": ["hot path", "event loop", "memory pressure", "token efficiency", "热路径", "内存压力"],
+          "triggers": ["hot path", "event loop", "memory pressure", "token efficiency", "热路径", "内存压力", "多级缓存", "缓存收益"],
           "references": ["skills/00bot-audit/references/app-performance.md"],
           "mode": "read-only",
           "priority": 80
@@ -234,7 +262,7 @@
         {
           "id": "test",
           "aliases": ["test", "tests", "ci", "gates", "测试", "门禁"],
-          "triggers": ["test suite audit", "coverage gap", "incremental checks", "测试缺口", "增量门禁"],
+          "triggers": ["test suite audit", "coverage gap", "incremental checks", "测试缺口", "增量门禁", "轻装测试", "契约矩阵", "测试瘦身", "影子检查"],
           "references": ["skills/00bot-audit/references/test-and-gates.md"],
           "mode": "read-only",
           "priority": 90
@@ -298,7 +326,7 @@
         {
           "id": "skill-repo",
           "aliases": ["skill-repo", "skills", "prompts", "技能仓库"],
-          "triggers": ["skill routing", "progressive disclosure", "subagent framework", "技能路由", "渐进披露"],
+          "triggers": ["skill routing", "progressive disclosure", "subagent framework", "技能路由", "渐进披露", "技能治理", "SKILL.md"],
           "references": ["skills/00bot-audit/references/agent-skills-framework.md"],
           "mode": "doc-write",
           "priority": 90
@@ -324,6 +352,15 @@
       ],
       "routes": [
         {
+          "id": "auto",
+          "aliases": ["auto", "自动编排"],
+          "triggers": ["project workflow", "项目编排"],
+          "references": ["skills/00bot-bot/references/auto.md"],
+          "allowImplementation": true,
+          "mode": "guidance",
+          "priority": 80
+        },
+        {
           "id": "maintain",
           "aliases": ["maintain", "定期维护", "定时回归"],
           "triggers": ["scheduled maintenance", "recurring verification", "周期巡检"],
@@ -334,7 +371,7 @@
         {
           "id": "design",
           "aliases": ["design", "probe", "设计", "探针"],
-          "triggers": ["four-part rubric", "single-purpose bot", "4-probe", "四段式", "行为探针"],
+          "triggers": ["four-part rubric", "single-purpose bot", "4-probe", "四段式", "行为探针", "单职责 bot"],
           "references": ["skills/00bot-bot/references/design-and-probes.md"],
           "allowImplementation": true,
           "mode": "controlled-write",
@@ -369,6 +406,12 @@
     {
       "id": "00bot-copy",
       "entry": "skills/00bot-copy/SKILL.md",
+      "referenceTriggers": {
+        "skills/00bot-copy/references/compliance-presets.md": [
+          "金融", "证券", "量化", "投资", "医疗", "健康", "付费", "定价", "营销", "公开产品", "行业合规",
+          "finance", "financial", "medical", "pricing", "marketing", "public product"
+        ]
+      },
       "intent": [
         "copy",
         "proofread",
@@ -376,6 +419,9 @@
         "rewrite user-facing",
         "user-facing documentation",
         "compliance wording",
+        "copy_rules.md",
+        "文稿审校",
+        "公开产品门面",
         "prose tone",
         "tone check",
     "collaboration messages",
@@ -397,8 +443,8 @@
         {
           "id": "review",
           "aliases": ["review", "proofread", "审校", "校对"],
-          "triggers": ["AI-ism", "engineering jargon", "fact-check copy", "合规红线", "去黑话"],
-          "references": ["skills/00bot-copy/references/copy-audit.md"],
+          "triggers": ["AI-ism", "engineering jargon", "fact-check copy", "合规红线", "合规风险", "去黑话", "文案审查", "公开产品门面", "README.md"],
+          "references": ["skills/00bot-copy/references/copy-audit.md", "skills/00bot-copy/references/compliance-presets.md"],
           "mode": "read-only",
           "priority": 80
         },
@@ -406,7 +452,7 @@
           "id": "polish",
           "aliases": ["polish", "rewrite", "润色", "重写"],
           "triggers": ["improve readability", "restructure narrative", "reader perspective", "提升可读性", "读者视角"],
-          "references": ["skills/00bot-copy/references/copy-polish.md"],
+          "references": ["skills/00bot-copy/references/copy-polish.md", "skills/00bot-copy/references/compliance-presets.md"],
           "mode": "read-only",
           "priority": 80
         },
@@ -414,7 +460,7 @@
           "id": "draft",
           "aliases": ["draft", "writer", "起草", "初稿"],
           "triggers": ["code-grounded documentation", "product guide", "readme draft", "产品说明", "用户指南"],
-          "references": ["skills/00bot-copy/references/copy-draft.md"],
+          "references": ["skills/00bot-copy/references/copy-draft.md", "skills/00bot-copy/references/compliance-presets.md"],
           "mode": "read-only",
           "priority": 80
         },
@@ -464,7 +510,7 @@
           "id": "rules",
           "aliases": ["rules", "COPY_RULES", "规则"],
           "triggers": ["compliance playbook", "tone guide", "合规清单", "语气清单"],
-          "references": ["skills/00bot-copy/references/rules-governance.md"],
+          "references": ["skills/00bot-copy/references/rules-governance.md", "skills/00bot-copy/references/compliance-presets.md"],
           "mode": "doc-write",
           "priority": 70
         }

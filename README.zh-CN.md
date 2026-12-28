@@ -44,15 +44,20 @@ bash install.sh
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | 线上/联调接口报错追查首个失败节点、从 Bug 录屏抽帧排时间线、跑 Android / iOS 真机分层验证 | `/00bot-diagnose request`（查网关/多服务链路报错）<br>`/00bot-diagnose video`（FFmpeg 抽帧分析录屏）<br>`/00bot-diagnose device`（Android / iOS 真机验证） |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | 用红-绿-回归机制修可复现 Bug、核验版本验收证据链、发版收口、沉淀修复经验笔记 | `/00bot-gate repair`（建立并验证 Repair Case）<br>`/00bot-gate acceptance`（核对需求->用例->证据覆盖率）<br>`/00bot-gate knowledge`（脱敏归档踩坑经验） |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | 新功能动工前先探路、写 OpenSpec 变更提案与任务清单、在 FactGate 登记新版本号 | `/00bot-spec explore`（只读评估改动方案）<br>`/00bot-spec propose`（生成 proposal.md 与 tasks.md） |
-| **[00bot-bot](skills/00bot-bot/SKILL.md)** | 创建单职责专业 Bot、跑 4 探针行为测试、扫描定时任务 Token 浪费、启动本地安全 Webhook 面板 | `/00bot-bot design`（按四段式准则创建单职责 Bot）<br>`/00bot-bot healthcheck`（巡检定时唤醒浪费与对话摩擦） |
+| **[00bot-bot](skills/00bot-bot/SKILL.md)** | 按风险编排项目改动、创建单职责 Bot、跑四探针、巡检与本地 Webhook | `$00bot-bot auto 开发一个登录功能`<br>`/00bot-bot design`<br>`/00bot-bot healthcheck` |
 | **[00bot-copy](skills/00bot-copy/SKILL.md)** | 文风体检、去 AI 味、文案合规检查、交接摘要、用户手册和 `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`<br>`/00bot-copy review src/pages/`<br>`/00bot-copy collaboration`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 
 ### 自动路由与按需加载（不再整包塞入上下文）
 
-运行时会先判断任务意图，只选择一个高置信度的 `00bot-*` 主流程，再在固定字符预算内加载该 Skill 入口及声明过的单跳参考。普通功能开发如果没有命中强意图，就加载 0 份 Skill 正文，不会为了“可能有用”塞满六个技能。实现、修改和重构类请求只有在用户显式指定 Skill 时才自动注入，避免因为出现 “security / review / repair” 等名词误加载整套规程。多个 Skill 意图接近时返回澄清，Android 与 iOS 等平台参考按任务信号选择。
+用 `/00bot-audit focus src/orders` 只看指定模块和直接影响链，或用 `/00bot-audit diff 复核未提交改动` 检查原问题与新回归。两者是[只读审查范围](docs/codex-skills.zh-CN.md#聚焦体检与-diff-复核)，不是发版门禁。`/00bot-copy review 公开产品定价页` 会按读者和渠道加载适用预设。
+
+聊天直接说 **“使用 00bot 开发一个登录功能”**，或用 `$00bot-bot auto 修复分页问题` 明确指定。[自动编排](docs/codex-skills.zh-CN.md#自动编排)按风险选择必要步骤，不默认启动额外模型或审查者。只想找问题，用 `/00bot-audit bugs`，不会转成修复。
+
+运行时最多选择一个主流程，显式专项优先。独立路由预览中，未点名 00bot、没有强意图的普通开发请求仍加载 0 份正文。Factory、Autopilot 普通开发任务和配置相应技能的实时 Bot 可直接识别开发目标。预览只显示指引，不执行任务。
 
 ```bash
 00bot skills catalog --json
+00bot skills context --task "使用 00bot 开发一个登录功能"
 00bot skills route --task "审计 SQL 索引与迁移风险" --json
 00bot skills context --task "排查 MySQL 死锁和锁等待" --json
 00bot skills context --task "FactGate 验收证据不完整" --max-chars 2400
@@ -114,6 +119,9 @@ bash install.sh
 
 # 确定性校验仓库内全部 SKILL.md / AGENTS.md / README.md 语法、行数预算与相对死链
 00bot audit governance --workspace /path/to/your-project
+
+# 定向检查：每个指定路径都得命中可校验的文件；排除项是字面路径，不是通配符
+00bot audit governance --paths skills --exclude skills/archive --json
 
 # 安全扫描目录体积分布、p50/p90/p99 分位数、碎小文件与脚本归档堆积（零文件内容读取）
 00bot audit artifacts --workspace /path/to/your-project

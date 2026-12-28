@@ -33,6 +33,7 @@ import autopilot_state as state
 import factgate_bridge
 import harness
 import runtime_paths
+import skill_router
 import token_usage
 import work_queue
 
@@ -230,6 +231,7 @@ def build_instructions(builder_id: str, goal: str, steps: List[Dict[str, Any]], 
     import json
     description = json.loads(profile_path.read_text(encoding="utf-8"))["description"] if profile_path.exists() else ""
     keep = "\n".join(f"- {lesson['rule']}" for lesson in harness.get_keep_lessons()) or "- Prove it works against the real runtime artifact."
+    workflow = ""
     if repair:
         verify = "00bot runs the targeted and regression checks through FactGate. Leave the case and evidence files untouched."
     else:
@@ -237,6 +239,10 @@ def build_instructions(builder_id: str, goal: str, steps: List[Dict[str, Any]], 
             f"- {step['id']} (cwd {step.get('cwd', '.')}): `{shlex.join(step['argv'])}`"
             for step in steps
         )
+        with contextlib.suppress(OSError, skill_router.SkillRoutingError):
+            decision = skill_router.route(goal, project=True)
+            if (decision.get("selected") or {}).get("workflow"):
+                workflow = skill_router.build_context(decision, max_chars=800)["text"] + "\n\n"
     return (
         f"# 00bot autopilot · {builder_id}\n\n"
         f"{description}\n\n"
@@ -247,6 +253,7 @@ def build_instructions(builder_id: str, goal: str, steps: List[Dict[str, Any]], 
         "Do not weaken or skip tests.\n"
         f"- {factgate_bridge.NEW_CODE_STANDARD}\n\n"
         f"{factgate_bridge.AUTHORITY_BY_REQUEST_TYPE_CONTRACT}\n\n"
+        f"{workflow}"
         f"## KEEP lessons\n{keep}\n\n"
         f"## Verification\n{verify}\n\n"
         f"## Goal\n{goal}\n"

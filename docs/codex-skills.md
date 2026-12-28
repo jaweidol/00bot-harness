@@ -6,10 +6,35 @@
 | --- | --- |
 | `00bot-audit` | Read-only audits (`health`, `bugs`, `triage`, `flaky`, `security`, `code`, `structure`, `ui`, `db`, `perf`, `pipeline`, `test`, `image`, `anatomy`, `physics`, `image-text`, `image-compare`) + `Mode W-Doc` doc governance (`design-docs`, `agents`, `skill-repo`) |
 | `00bot-copy` | De-AI rewriting, reader-facing editorial, prose-tone, collaboration-message distillation, and compliance suite (`review`, deterministic `tone` signals and before/after comparison, `collaboration`, `polish`, `draft`, `rules` for `COPY_RULES.md`) |
-| `00bot-bot` | Single-purpose bot design & 4-probe verification (`design`, `probe`), maintenance plans (`maintain`), routine/transcript healthchecks, Make-Bot-UI webhook gateway, and `poteto-mode` discipline |
+| `00bot-bot` | Automatic project workflow (`auto`), single-purpose bot design & 4-probe verification (`design`, `probe`), maintenance plans (`maintain`), routine/transcript healthchecks, Make-Bot-UI webhook gateway, and `poteto-mode` discipline |
 | `00bot-spec` | Decision gaps and measurable outcomes (`interview`, `goal`), FactGate version registration (`version`) and OpenSpec change lifecycle (`explore`, `propose`, `apply`, `archive`) |
 | `00bot-diagnose` | Runtime request-chain boundary tracing (`request`), FFmpeg decoded-frame recording timelines (`video`), and authorized Android/iOS layered validation (`device`) |
 | `00bot-gate` | [Verification recipes and repeated corrections](verification-recipes.md) (`bootstrap`, `learn`), focused checks vs formal acceptance and risk reports (`verify`, `acceptance`, `handoff`), `shell=False` Repair Cases (`repair`), release closure (`release`), artifacts (`artifact`), knowledge (`knowledge`), non-production test plans (`plan`) |
+
+## Automatic workflow
+
+Say “Use 00bot to fix pagination” in a host supporting implicit skills or type `$00bot-bot auto fix pagination` in Codex. This is not a new `/00bot` command. Questions, planning and reviews do not authorize implementation. Explicit specialist modes retain their own boundaries.
+
+- For a typo, edit and check the result. For ordinary work, implement the smallest change, trace affected callers and a counterexample, then verify behavior and regressions.
+- Complex changes start with blocking decisions and measurable goals and end with a risk handoff. Only propose a recipe if checks are missing. Challenge critical findings for login, permissions, payments and migrations; self-review is not independent review.
+- Stop on success. Use evidence to decide whether failures need grouping or flakiness analysis. Repeated corrections produce proposals only. Routing cannot approve recipes, execute Repair Cases, schedule tasks or push changes.
+
+`00bot skills context --task "Use 00bot to implement login" --json` and MCP `00bot_skill_context` only preview the workflow. Inspect `selected.workflow`, `text` and `estimatedTokens`. Runtime `auto` extracts relevant steps from [one guide](../skills/00bot-bot/references/auto.md) for existing calls. Factory supports `--no-route-skills`; Autopilot Repair Cases bypass this workflow. For unbranded project goals a live bot needs `00bot-bot`, `00bot-audit` and `00bot-gate`; undeclared specialist steps are excluded. Characters divided by four is an estimate, not billing. Host skill reads, test output and retries cost extra.
+
+## Focused and diff reviews
+
+`focus` and `diff` are read-only scopes in chat, not new CLI commands. Without a domain, both use `code`.
+
+- `/00bot-audit focus src/orders` follows direct callers, shared contracts, peer entry points and tests. Report what should stay and what should change, not a repo-wide migration plan.
+- `/00bot-audit diff review uncommitted changes` compares HEAD, index, working tree and relevant untracked files. For a commit or patch, name the baseline and candidate. Check the original root cause, peer paths, regressions, needless complexity and actual test selection. Give one verdict: blocked, critical evidence missing, or passed. A static scan alone is not formal FactGate acceptance.
+- `/00bot-audit code review overengineering` requires behavior-preserving alternatives. `/00bot-audit test` distinguishes a minimal contract matrix, consolidation of standalone checks and slimming an existing suite. Full reports lead with up to five anchored decisions before the optional index. Follow-ups retain issue numbers and read-only scope.
+- `/00bot-copy polish README.md` gives a list, replacement text and one key rewrite by default. Specify the reader and channel (for example, public product pricing) to add relevant guidance. A private repo can publish public content. `rules` in read-only mode only proposes changes; importing external rules requires confirmation.
+
+## Scoped governance
+
+`00bot audit governance --workspace . --paths skills docs --exclude docs/archive --json` and MCP `00bot_audit_governance` (string arrays `paths`, `exclude`) share the standalone validator. Only supply paths that exist in your project. Both flags can repeat. Each selected file or directory must match a supported target after exclusions, or the CLI exits 1. Paths must be relative, without parent traversal or symlinks. An explicit subdirectory includes all Markdown; `.` keeps default governance discovery. Exclusions match whole paths or subtrees, not globs. `scope.exclude_hits` counts pruned entries, not the contents of a pruned directory.
+
+Reports list `checked_sidecars` for `agents/openai.yaml` even when selected independently. `DESIGN.json` duplicate keys are errors, missing layers are warnings, and `design_json_metrics` reports bytes, lines, effective object keys and maximum depth. Local checks do not replace the full before/after governance check.
 
 ## Bug discovery
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -14,9 +15,32 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "runtime"))
 
 import skill_router
+import audit_bridge
 
 
 class SkillCatalogTests(unittest.TestCase):
+    def test_audit_and_copy_menu_routes_and_one_hop_resources_agree(self) -> None:
+        catalog = {skill["id"]: skill for skill in skill_router.load_catalog()["skills"]}
+        for name, menu in (("00bot-audit", audit_bridge.AUDIT_SUBCOMMANDS),
+                           ("00bot-copy", audit_bridge.COPY_SUBCOMMANDS)):
+            with self.subTest(skill=name):
+                package = ROOT / "skills" / name
+                entry = (package / "SKILL.md").read_text(encoding="utf-8")
+                routes = {route["id"]: route for route in catalog[name]["routes"]}
+                documented = re.findall(r"^\| `([a-z-]+)` \|", entry, re.MULTILINE)
+                self.assertCountEqual(documented, list(routes))
+                self.assertCountEqual(documented, [item["subcommand"] for item in menu])
+                self.assertLess(len(entry.splitlines()), 250)
+                for item in menu:
+                    route = routes[item["subcommand"]]
+                    self.assertIn(item["reference"], route["references"])
+                    self.assertEqual(route["mode"], "read-only" if item["mode"] == "Mode R" else "doc-write")
+                linked = set(re.findall(r"\(references/([^/)]+\.md)\)", entry))
+                files = {path.name for path in (package / "references").glob("*.md")}
+                self.assertEqual(linked, files)
+                self.assertEqual({Path(path).name for route in routes.values() for path in route["references"]}, files)
+                self.assertTrue((package / "LICENSE").is_file())
+
     def test_catalog_is_a_lightweight_menu_for_all_six_skills(self) -> None:
         value = skill_router.catalog(ROOT)
         self.assertEqual(
@@ -74,6 +98,53 @@ class SkillCatalogTests(unittest.TestCase):
 
 
 class SkillRouteTests(unittest.TestCase):
+    def test_focused_and_diff_reviews_use_existing_read_only_domains(self) -> None:
+        cases = {
+            "/00bot-audit focus src/orders": ("code", "直接影响链"),
+            "review this diff": ("code", "关键项未验证"),
+            "独立验收未提交的重构改动和新增文件": ("code", "相关未跟踪文件"),
+            "只读评估路由层的权限判断是否太分散": ("structure", "权威函数"),
+            "code review for overengineering": ("code", "契约等价"),
+            "检查过度设计": ("code", "门禁反噬"),
+            "跨页交互一致性检查": ("ui", "第三方运行时注入"),
+            "大表瘦身": ("db", "新旧编码"),
+            "多级缓存收益": ("perf", "条件命中率"),
+            "梳理影子检查与轻装测试契约矩阵": ("test", "防同表自证"),
+            "审计首屏数据裁剪": ("security", "可读字段"),
+            "/00bot-audit ui diff 复核页面": ("ui", "存在阻断项"),
+        }
+        for task, (route, expected) in cases.items():
+            with self.subTest(task=task):
+                packet = skill_router.route_and_load(task, max_chars=2400)
+                self.assertEqual(packet["decision"], "selected", packet["routing"])
+                self.assertEqual(packet["selected"]["routeId"], route)
+                self.assertEqual(packet["selected"]["mode"], "read-only")
+                self.assertIn(expected, packet["text"])
+                self.assertEqual(len(packet["references"]), 1)
+        self.assertEqual(skill_router.route("实现一个过度设计审计面板")["decision"], "none")
+
+    def test_read_only_downgrade_is_visible_in_both_decision_and_capsule(self) -> None:
+        for command in ("/00bot-audit agents", "/00bot-audit design-docs", "$00bot-audit skill-repo",
+                        "@00bot-copy rules"):
+            for qualifier in ("只读评估，先别改", "read-only review", "仅评估，不落盘"):
+                with self.subTest(command=command, qualifier=qualifier):
+                    packet = skill_router.route_and_load(f"{command} {qualifier}", max_chars=1600)
+                    self.assertEqual(packet["selected"]["mode"], "read-only")
+                    self.assertFalse(packet["selected"]["allowImplementation"])
+                    self.assertIn("Mode: read-only", packet["text"])
+                    self.assertNotIn("Mode: doc-write", packet["text"])
+            self.assertEqual(skill_router.route(f"{command} 更新规范")["selected"]["mode"], "doc-write")
+
+    def test_copy_presets_load_only_for_matching_channels_and_routes(self) -> None:
+        presets = "skills/00bot-copy/references/compliance-presets.md"
+        for route in ("review", "draft", "polish", "rules", "tone", "collaboration"):
+            for label in ("量化选股", "公开产品定价页", "medical claims", "内部工程手册"):
+                with self.subTest(route=route, label=label):
+                    packet = skill_router.route_and_load(f"/00bot-copy {route} {label}")
+                    self.assertEqual(packet["selected"]["routeId"], route)
+                    self.assertEqual(presets in [item["path"] for item in packet["references"]],
+                                     route not in ("tone", "collaboration") and label != "内部工程手册")
+
     def test_explicit_routes_beat_natural_language(self) -> None:
         decision = skill_router.route("/00bot-gate repair reproducible checkout defect")
         self.assertEqual(decision["decision"], "selected")

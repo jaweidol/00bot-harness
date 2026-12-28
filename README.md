@@ -44,15 +44,20 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 | **[00bot-diagnose](skills/00bot-diagnose/SKILL.md)** | Trace failing API/gateway requests to the first failing boundary, extract timestamped video frames from bug recordings, or run Android/iOS real-device checks | `/00bot-diagnose request`<br>`/00bot-diagnose video`<br>`/00bot-diagnose device` |
 | **[00bot-gate](skills/00bot-gate/SKILL.md)** | Validate acceptance manifests, run `red -> green -> regression` Repair Cases, close production releases, or capture sanitized knowledge notes | `/00bot-gate repair`<br>`/00bot-gate acceptance`<br>`/00bot-gate knowledge` |
 | **[00bot-spec](skills/00bot-spec/SKILL.md)** | Register FactGate versions and run OpenSpec `explore -> propose -> apply -> archive` workflows | `/00bot-spec explore`<br>`/00bot-spec propose` |
-| **[00bot-bot](skills/00bot-bot/SKILL.md)** | Design 4-part single-purpose bots, run 4-probe checks, audit routine/transcript waste, or host Make-Bot-UI | `/00bot-bot design`<br>`/00bot-bot healthcheck` |
+| **[00bot-bot](skills/00bot-bot/SKILL.md)** | Route project changes by risk, design and probe single-purpose bots, audit routines, or host Make-Bot-UI | `$00bot-bot auto implement login`<br>`/00bot-bot design`<br>`/00bot-bot healthcheck` |
 | **[00bot-copy](skills/00bot-copy/SKILL.md)** | Review tone and compliance, remove jargon, summarize handoffs, polish guides and maintain `COPY_RULES.md` | `/00bot-copy tone docs/guide.md`<br>`/00bot-copy review src/pages/`<br>`/00bot-copy collaboration`<br>`/00bot-copy polish README.md`<br>`/00bot-copy draft` |
 
 ### Context-aware Skill routing
 
-The runtime no longer injects every Skill into every request. It first inspects the task, selects at most one high-confidence `00bot-*` route, and loads only that entry plus its declared one-hop references inside a fixed character budget. Routine coding tasks with no strong match load zero Skill bodies. Implementation, edit and refactor requests require explicit Skill selection before automatic injection, so nouns such as "security", "review" or "repair" cannot load an entire workflow into an implementation task. Near-equal independent Skill intents return `clarify`, and platform-specific references such as Android or iOS are selected from task signals.
+Use `/00bot-audit focus src/orders` to limit a review to a module and its direct dependencies, or `/00bot-audit diff review uncommitted changes` to recheck a change against its baseline. These are [read-only review scopes](docs/codex-skills.md#focused-and-diff-reviews), not release gates. `/00bot-copy review public product pricing` loads guidance for the publication channel.
+
+In chat say **“Use 00bot to implement login”** or explicitly invoke `$00bot-bot auto fix pagination`. The [automatic workflow](docs/codex-skills.md#automatic-workflow) selects steps by risk without starting extra model calls or reviewers. For investigation alone, `/00bot-audit bugs` stays read-only.
+
+The runtime selects at most one primary route, prioritizing explicit specialist modes. Standalone routing previews still load no Skill bodies for ordinary coding requests without a 00bot invocation or strong intent. Factory, regular Autopilot runs and suitably configured live bots can recognize project goals directly. Previews show guidance, not execution.
 
 ```bash
 00bot skills catalog --json
+00bot skills context --task "Use 00bot to implement login"
 00bot skills route --task "audit SQL indexes and migration risk" --json
 00bot skills context --task "audit MySQL deadlocks" --json
 00bot skills context --task "FactGate acceptance evidence is incomplete" --max-chars 2400
@@ -72,6 +77,7 @@ Use `--json` for structured results. `tick` emits one JSON line when it has work
 # Deterministic codebase probes (zero LLM tokens, zero file writes)
 00bot audit menu --workspace /path/to/project
 00bot audit governance --workspace /path/to/project
+00bot audit governance --paths skills --exclude skills/archive --json
 00bot audit artifacts --workspace /path/to/project
 
 # Read-only Chinese prose-tone signals; --json emits machine-readable output

@@ -1,7 +1,7 @@
 interface:
-  display_name: "00bot Meta-Bot & Fleet Ops"
-  short_description: "Design bots, audit routines and plan bounded maintenance"
-  default_prompt: "Use $00bot-bot to design or verify a bot, run fleet healthchecks, or plan scheduled maintenance."
+  display_name: "00bot Project Workflow & Fleet"
+  short_description: "Route project changes by risk or manage bot health"
+  default_prompt: "Use $00bot-bot auto to scope a project change, check for regressions and verify the result."
 
 policy:
   allow_implicit_invocation: true

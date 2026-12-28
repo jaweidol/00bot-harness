@@ -221,13 +221,22 @@ MCP_TOOLS: List[Dict[str, Any]] = [
     },
     {
         "name": "00bot_audit_governance",
-        "description": "Run 00bot-audit's deterministic verify_governance validator on a workspace (SKILL.md frontmatter/body budget, agents/openai.yaml sidecars, Markdown relative links & 1-hop reference topology, and DESIGN.json token layers).",
+        "description": "Validate Skill metadata, sidecars, Markdown links, DESIGN.json duplicate keys and token layers. Returns scoped coverage and size metrics without writing files.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "workspace": {"type": "string", "description": "Path to target workspace"},
+                "paths": {
+                    "type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1,
+                    "description": "Relative paths. Each must match a supported target after exclusions.",
+                },
+                "exclude": {
+                    "type": "array", "items": {"type": "string", "minLength": 1},
+                    "description": "Literal workspace-relative file or directory prefixes, not globs.",
+                },
             },
             "required": ["workspace"],
+            "additionalProperties": False,
         },
     },
     {
@@ -377,8 +386,12 @@ def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
             before=arguments.get("before"), review=arguments.get("review"),
         )
     if norm == "00bot_audit_governance":
+        if set(arguments) - {"workspace", "paths", "exclude"}:
+            raise ValueError("Unknown governance option; use workspace, paths and exclude")
+        if any(key in arguments and not isinstance(arguments[key], list) for key in ("paths", "exclude")):
+            raise ValueError("paths and exclude must be arrays of workspace-relative paths")
         ws = Path(arguments["workspace"]).resolve()
-        return audit_bridge.run_governance_audit(ws)
+        return audit_bridge.run_governance_audit(ws, paths=arguments.get("paths"), exclude=arguments.get("exclude"))
     if norm == "00bot_scan_artifacts":
         ws = Path(arguments["workspace"]).resolve()
         return audit_bridge.run_artifact_probe(

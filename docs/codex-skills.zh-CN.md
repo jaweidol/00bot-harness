@@ -6,10 +6,35 @@
 | --- | --- |
 | `00bot-audit` | 20 项专项审计（`Mode R` 只读：`health`、`bugs`、`triage`、`flaky`、`security`、`code`、`structure`、`ui`、`db`、`perf`、`pipeline`、`test`、`image`、`anatomy`、`physics`、`image-text`、`image-compare`；`Mode W-Doc` 规范治理：`design-docs`、`agents`、`skill-repo`） |
 | `00bot-copy` | 去 AI 味最小改写、面向用户/读者的文稿审校、中文正文文风体检与前后对比、协作状态/交接/Agent 输出规则蒸馏、全文润色、基于代码起草产品手册及 `COPY_RULES.md` 合规规则维护（`review`、`tone`、`collaboration`、`polish`、`draft`、`rules`） |
-| `00bot-bot` | 四段式单职责机器人设计与四探针验证（`design`、`probe`）、定期维护方案（`maintain`）、巡检（`healthcheck`）、本地 Webhook 面板（`ui`）与 `poteto-mode` 工程纪律 |
+| `00bot-bot` | 项目自动编排（`auto`）、四段式单职责机器人设计与四探针验证（`design`、`probe`）、定期维护方案（`maintain`）、巡检（`healthcheck`）、本地 Webhook 面板（`ui`）与 `poteto-mode` 工程纪律 |
 | `00bot-spec` | 需求盲区与量化目标（`interview`、`goal`）、FactGate 版本登记（`version`）与 OpenSpec 变更全周期协调（`explore`、`propose`、`apply`、`archive`） |
 | `00bot-diagnose` | 页面/API/多服务链路首个失败边界定位（`request`）、FFmpeg 抽帧录屏诊断（`video`）与授权 Android/iOS 真机分层验证（`device`） |
 | `00bot-gate` | [项目自验证配方与重复纠正](verification-recipes.zh-CN.md)（`bootstrap`、`learn`）、局部验证、正式验收与风险交接（`verify`、`acceptance`、`handoff`）、`shell=False` 红绿回归（`repair`）、发布收口（`release`）、制品登记与知识脱敏归档（`artifact`、`knowledge`）及非生产测试计划（`plan`） |
+
+## 自动编排
+
+在支持隐式技能的聊天中说“使用 00bot 修复列表分页”，或在 Codex 输入 `$00bot-bot auto 修复列表分页`。这是按任务选择步骤，不是新增 `/00bot` 命令。问答、计划和审查不授权改代码。显式专项沿用自己的边界。
+
+- 小改动：修正错别字后直接检查结果。普通开发：最小实现 → 追踪受影响调用方、找反例 → 验证行为与回归。
+- 复杂需求：先查清关键决策，定义可测目标，最后交接风险。缺验证入口才建议起草配方。登录、权限、支付、迁移等高风险改动增加反证检查；自查不算独立复核。
+- 已通过就停止。失败先看证据，再决定是否归并故障或分析偶发失败。重复纠正只提建议。编排不会自动审批配方、执行 Repair Case、注册定时任务或推送。
+
+`00bot skills context --task "使用 00bot 开发一个登录功能" --json` 和 MCP `00bot_skill_context` 只预览。查看 `selected.workflow`、`text` 和 `estimatedTokens`。运行时在 `auto` 下只抽取[一份指南](../skills/00bot-bot/references/auto.md)的相关步骤，共用已有调用；Factory 可用 `--no-route-skills` 关闭，Autopilot 的 Repair Case 不走该流程。实时 Bot 默认识别未点名的开发目标需要声明 `00bot-bot`、`00bot-audit` 和 `00bot-gate`；不会加入未声明的专项步骤。字符数除以四是粗估，不是账单。宿主读取技能文件、测试输出与重试另计。
+
+## 聚焦体检与 Diff 复核
+
+`focus` 和 `diff` 是聊天里的只读审查范围，不是新增终端命令。未指定专项时默认用 `code`。
+
+- `/00bot-audit focus src/orders` 只追直接调用、共享契约、同级入口和关联测试。先说合理保留项与主要短板，不扩成全仓迁移方案。
+- `/00bot-audit diff 复核未提交改动` 对照 HEAD、暂存区、工作区及相关未跟踪文件。审查特定提交或补丁时指明基线与候选。检查原问题是否闭合、同级遗漏、回归、过度设计及测试是否真的命中。裁决为「存在阻断项」「关键项未验证」或「通过」。静态扫描不能替代 FactGate 正式验收。
+- `/00bot-audit code 排查过度设计` 先验证精简前后契约等价。`/00bot-audit test` 区分轻装契约矩阵、散落检查归口和存量测试瘦身。全量报告先列最多五个带主定位的建议，再按需给索引；后续复核保留原编号和只读权限。
+- `/00bot-copy polish README.md` 依次给清单、替换稿和默认一张关键改写卡。注明读者与发布渠道（如公开产品定价页）可加载对应预设。私有仓库也可能发布公开内容。`rules` 只读评估仅提建议，引用外部网页入库前须确认。
+
+## 定向治理校验
+
+`00bot audit governance --workspace . --paths skills docs --exclude docs/archive --json` 与 MCP `00bot_audit_governance`（字符串数组 `paths`、`exclude`）共用独立脚本。示例路径按项目实际情况替换。两个参数都可重复；每个指定路径排除后必须命中可校验的目标，否则退出码为 1。只接受工作区内相对路径，拒绝上级跳转与符号链接。子目录包含全部 Markdown，`.` 保持默认治理范围。排除项只匹配完整文件或子树，不展开通配符；`scope.exclude_hits` 统计跳过的入口，不展开被剪枝目录。
+
+`checked_sidecars` 列出已检查的 `agents/openai.yaml`，支持单独指定。`DESIGN.json` 重复键报错，缺层告警，`design_json_metrics` 给出字节、行数、生效键数和最大深度。局部检查不替代文档修改前后的全仓校验。
 
 ## 主动找 Bug
 

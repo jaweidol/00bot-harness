@@ -287,7 +287,7 @@ class FactoryRun:
         if self._skill_packet is not None:
             return self._skill_packet["text"]
         try:
-            packet = skill_router.route_and_load(self.goal, max_chars=3_200)
+            packet = skill_router.route_and_load(self.goal, max_chars=3_200, project=True)
             routing = packet["routing"]
             selected = routing.get("selected") or {}
             references = [item["path"] for item in packet.get("references", [])]
@@ -308,6 +308,8 @@ class FactoryRun:
                 "prefixSha256": packet.get("cache", {}).get("prefixSha256"),
                 "sourceSha256": packet.get("cache", {}).get("sourceSha256"),
             }
+            if selected.get("workflow"):
+                self.routing["skills"]["workflow"] = selected["workflow"]
             self._skill_packet = packet
             self.save()
             return packet["text"]

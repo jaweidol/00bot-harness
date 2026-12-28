@@ -17,6 +17,12 @@ manager lockfile is the authoritative dependency inventory.
 - Changesets — MIT
 - repo-audit-skills (`martincz/repo-audit-skills`, integrated and unified as `00bot-audit` & `00bot-copy`) — MIT
 
+The audit and editorial workflows incorporate selected changes from
+[`martincz/repo-audit-skills` at `947a0b5`](https://github.com/martincz/repo-audit-skills/tree/947a0b54d57293b3d97d6e2441800bb201e2d54c)
+(`repo-audit` 1.3.1, `copy-review` 1.3.0). The 00bot packages are versioned independently.
+Their original MIT notices are included in [00bot-audit](skills/00bot-audit/LICENSE) and
+[00bot-copy](skills/00bot-copy/LICENSE).
+
 FactGate references OpenSpec as an optional repository convention but does not bundle OpenSpec
 source code.
 

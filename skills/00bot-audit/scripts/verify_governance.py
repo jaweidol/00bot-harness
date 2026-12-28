@@ -15,11 +15,13 @@ Checks:
      optional 'metadata' (mapping), standard agentskills.io keys check, and generic < 500 lines
      body budget warning.
 2. Codex sidecar agents/openai.yaml (if present):
-   - Nested interface/policy YAML validation, interface.short_description length (25-64 chars),
+   - Nonempty interface.display_name, interface.short_description length (25-64 chars),
      interface.default_prompt '$<skill-name>' check, and strict unquoted YAML boolean check
      for policy.allow_implicit_invocation.
 3. Markdown governance & skill docs (discovered via pruned relative walk plus each SKILL.md's
    skill directory, even in standalone single-skill repos without a 'skills/' parent):
+   - Explicit subdirectories include all Markdown. Each --paths entry must match a supported
+     target after applying literal, workspace-relative --exclude prefixes.
    - Broken relative links after stripping 3+ backtick/tilde fenced code blocks and inline code
      spans; supports inline links with balanced parens and optional titles, CommonMark angle-bracket
      destinations (<path with spaces.md>), URL-encoded paths (%20), and reference-style link
@@ -31,8 +33,7 @@ Checks:
      skipped.
 4. DESIGN.json (if present):
    - Strict RFC 8259 JSON syntax (rejecting non-standard NaN, Infinity, -Infinity),
-     root object check, and dict type validation for standard token layers
-     (primitive, semantic, component).
+     duplicate object keys, layer presence/types and size, key count and depth metrics.
 """
 
 from __future__ import annotations
@@ -42,7 +43,6 @@ import json
 import os
 import pathlib
 import re
-import sys
 import urllib.parse
 from typing import Any
 
@@ -74,6 +74,14 @@ SKIP_DIRS = {
     ".venv",
     "venv",
     "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pnpm-store",
+    ".tox",
+    ".nox",
+    "htmlcov",
+    "coverage",
     "dist",
     "build",
     "exports",
@@ -1051,6 +1059,15 @@ def check_openai_sidecar(
                 f"{sc_rel}: 'interface' section must be a YAML mapping, got {_yaml_type_name(interface)}"
             )
         else:
+            if "display_name" in interface:
+                display_name = interface["display_name"]
+                if display_name is not None and not isinstance(display_name, str):
+                    errors.append(
+                        f"{sc_rel}: interface.display_name must be a string, got {_yaml_type_name(display_name)}"
+                    )
+                elif not display_name or not display_name.strip():
+                    warnings.append(f"{sc_rel}: interface.display_name is empty")
+
             if "short_description" in interface:
                 raw_sdesc = interface["short_description"]
                 if raw_sdesc is None:
@@ -1072,11 +1089,9 @@ def check_openai_sidecar(
 
             if "default_prompt" in interface:
                 raw_prompt = interface["default_prompt"]
-                if raw_prompt is None:
-                    if skill_name:
-                        warnings.append(
-                            f"{sc_rel}: interface.default_prompt is empty and omits '${skill_name}'"
-                        )
+                if raw_prompt is None or (isinstance(raw_prompt, str) and not raw_prompt.strip()):
+                    missing = f" and omits '${skill_name}'" if skill_name else ""
+                    warnings.append(f"{sc_rel}: interface.default_prompt is empty{missing}")
                 elif not isinstance(raw_prompt, str):
                     errors.append(
                         f"{sc_rel}: interface.default_prompt must be a string, "
@@ -1115,7 +1130,7 @@ def check_skill_file(
     skill_md: pathlib.Path,
     root: pathlib.Path,
 ) -> tuple[list[str], list[str], bool]:
-    """Validate SKILL.md and its optional agents/openai.yaml sidecar.
+    """Validate SKILL.md. Sidecars are discovered and checked independently.
 
     Returns (errors, warnings, was_readable).
     """
@@ -1127,11 +1142,6 @@ def check_skill_file(
     text, read_err = _read_utf8_file(skill_md, rel)
     if read_err or text is None:
         errors.append(read_err or f"{rel}: Unable to read file")
-        sidecar = skill_md.parent / "agents" / "openai.yaml"
-        if sidecar.is_file():
-            sc_e, sc_w = check_openai_sidecar(sidecar, root, parent_name)
-            errors.extend(sc_e)
-            warnings.extend(sc_w)
         return errors, warnings, False
 
     if text.startswith("\ufeff"):
@@ -1142,7 +1152,6 @@ def check_skill_file(
         text = text[1:]
 
     fm, body_lines, err = parse_frontmatter(text)
-    effective_name = parent_name
     if err or fm is None:
         errors.append(f"{rel}: {err}")
     else:
@@ -1154,7 +1163,6 @@ def check_skill_file(
                 f"{rel}: Frontmatter field 'name' must be a string, got {_yaml_type_name(raw_name)}"
             )
         else:
-            effective_name = raw_name
             if len(raw_name) > 64 or not NAME_PATTERN.match(raw_name):
                 errors.append(
                     f"{rel}: Invalid 'name' ({raw_name!r}); must be <=64 chars and match ^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -1224,12 +1232,6 @@ def check_skill_file(
                 f"{rel}: Total length is {total_lines} lines (body {body_lines}); "
                 "recommended < 500 lines with details moved to references/"
             )
-
-    sidecar = skill_md.parent / "agents" / "openai.yaml"
-    if sidecar.is_file():
-        sc_e, sc_w = check_openai_sidecar(sidecar, root, effective_name)
-        errors.extend(sc_e)
-        warnings.extend(sc_w)
 
     return errors, warnings, True
 
@@ -1645,18 +1647,21 @@ def check_markdown_links(
 
         try:
             resolved = (md_path.parent / decoded_target).resolve()
-            exists = resolved.exists()
+            exists = _is_within(resolved, root) and resolved.exists()
             if not exists and decoded_target != target_part:
                 fallback = (md_path.parent / target_part).resolve()
-                if fallback.exists():
+                if _is_within(fallback, root) and fallback.exists():
                     resolved = fallback
                     exists = True
-        except (OSError, ValueError):
+        except (OSError, RuntimeError, ValueError):
             errors.append(f"{rel}: Broken relative link '{stripped_target}' (invalid path)")
             continue
 
+        if not _is_within(resolved, root):
+            errors.append(f"{rel}: Broken relative link '{stripped_target}' escapes repository root")
+            continue
         if not exists:
-            errors.append(f"{rel}: Broken relative link '{stripped_target}' -> '{resolved}' does not exist")
+            errors.append(f"{rel}: Broken relative link '{stripped_target}' does not exist")
             continue
 
         if refs_resolved is not None and resolved != md_resolved and _is_within(resolved, refs_resolved):
@@ -1677,38 +1682,83 @@ def _reject_json_constant(const_name: str) -> Any:
     raise ValueError(f"Non-standard JSON constant '{const_name}' is not allowed")
 
 
-def check_design_json(design_json: pathlib.Path, root: pathlib.Path) -> tuple[list[str], list[str]]:
+class _DesignObject(dict):
+    def __init__(self, pairs: list[tuple[str, Any]]) -> None:
+        super().__init__()
+        self.shadowed = []
+        for key, value in pairs:
+            if key in self:
+                self.shadowed.append((key, self[key]))
+            self[key] = value
+
+
+def _design_metrics(data: Any, rel: pathlib.Path, errors: list[str]) -> dict[str, int]:
+    """Diagnose even overwritten subtrees, but measure only the effective token tree."""
+    metrics = {"object_keys": 0, "max_depth": 0}
+    pending = [(data, "", 1, True)]
+    while pending:
+        node, path, depth, visible = pending.pop()
+        if visible:
+            metrics["max_depth"] = max(metrics["max_depth"], depth)
+        if isinstance(node, list):
+            for index, item in enumerate(node):
+                pending.append((item, f"{path}[{index}]", depth + 1, visible))
+        elif isinstance(node, _DesignObject):
+            if visible:
+                metrics["object_keys"] += len(node)
+            for key, value in node.shadowed:
+                errors.append(f"{rel}: Duplicate JSON key {key!r} in object '{path or '<root>'}'")
+                pending.append((value, _design_path(path, key), depth + 1, False))
+            for key, value in node.items():
+                pending.append((value, _design_path(path, key), depth + 1, visible))
+    return metrics
+
+
+def _design_path(parent: str, key: str) -> str:
+    if not key or any(char in key for char in ".[]"):
+        return f"{parent}[{json.dumps(key, ensure_ascii=False)}]"
+    return f"{parent}.{key}" if parent else key
+
+
+def check_design_json(
+    design_json: pathlib.Path, root: pathlib.Path,
+) -> tuple[list[str], list[str], dict[str, int] | None]:
     errors: list[str] = []
     warnings: list[str] = []
     rel = design_json.relative_to(root)
 
-    raw_text, read_err = _read_utf8_file(design_json, rel)
-    if read_err or raw_text is None:
-        errors.append(read_err or f"{rel}: Unable to read file")
-        return errors, warnings
+    try:
+        raw = design_json.read_bytes()
+        raw_text = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{rel}: Unable to read UTF-8 file ({exc})"], warnings, None
 
     try:
-        data = json.loads(raw_text, parse_constant=_reject_json_constant)
-    except (json.JSONDecodeError, ValueError) as exc:
-        errors.append(f"{rel}: Invalid JSON syntax ({exc})")
-        return errors, warnings
+        data = json.loads(raw_text, parse_constant=_reject_json_constant, object_pairs_hook=_DesignObject)
+    except (ValueError, RecursionError) as exc:
+        return [f"{rel}: Invalid JSON syntax ({exc})"], warnings, None
 
+    metrics = _design_metrics(data, rel, errors)
     if not isinstance(data, dict):
         errors.append(f"{rel}: Root element must be a JSON object")
-        return errors, warnings
+        return errors, warnings, None
 
+    metrics.update(bytes=len(raw), lines=len(raw_text.splitlines()))
     present = [layer for layer in STANDARD_TOKEN_LAYERS if layer in data]
     if not present:
         warnings.append(
             f"{rel}: None of the standard token layers ({list(STANDARD_TOKEN_LAYERS)}) found at top level"
         )
     else:
+        missing = [layer for layer in STANDARD_TOKEN_LAYERS if layer not in data]
+        if missing:
+            warnings.append(f"{rel}: Missing standard token layer(s) ({missing}) at top level")
         for layer in present:
             if not isinstance(data[layer], dict):
                 errors.append(
                     f"{rel}: Token layer '{layer}' must be a JSON object, got {type(data[layer]).__name__}"
                 )
-    return errors, warnings
+    return errors, warnings, metrics
 
 
 # ---------------------------------------------------------------------------
@@ -1723,13 +1773,19 @@ def build_report(
     checked_design_json: list[str],
     errors: list[str],
     warnings: list[str],
+    checked_sidecars: list[str] | None = None,
+    scope: dict[str, Any] | None = None,
+    design_json_metrics: dict[str, dict[str, int]] | None = None,
 ) -> dict[str, Any]:
     return {
         "ok": len(errors) == 0,
         "root": str(root),
         "checked_skills": checked_skills,
+        "checked_sidecars": checked_sidecars or [],
         "checked_markdown_files": checked_docs,
         "checked_design_json": checked_design_json,
+        **({"design_json_metrics": design_json_metrics} if design_json_metrics else {}),
+        **({"scope": scope} if scope else {}),
         "error_count": len(errors),
         "warning_count": len(warnings),
         "errors": errors,
@@ -1737,88 +1793,179 @@ def build_report(
     }
 
 
-def _find_enclosing_refs_dir(
-    md_path: pathlib.Path,
-    skill_dirs: list[pathlib.Path],
-) -> pathlib.Path | None:
-    best_refs: pathlib.Path | None = None
-    best_depth = -1
-    for skill_dir in skill_dirs:
-        refs_dir = skill_dir / "references"
-        if _is_within(md_path, refs_dir) and len(refs_dir.parts) > best_depth:
-            best_refs = refs_dir
-            best_depth = len(refs_dir.parts)
-    return best_refs
+def _scope_entries(root: pathlib.Path, values: list[str], flag: str) -> dict[str, pathlib.Path]:
+    if not isinstance(values, list) or (not values and flag == "--paths"):
+        raise ValueError(f"{flag}: expected a non-empty list of relative paths")
+    entries = {}
+    for raw in values:
+        if not isinstance(raw, str) or not raw.strip() or "\x00" in raw:
+            raise ValueError(f"{flag}: invalid relative path")
+        relative = pathlib.Path(raw)
+        if _is_root_or_drive_path(raw) or ".." in relative.parts or "\\" in raw or ".git" in relative.parts:
+            raise ValueError(f"{flag}: expected a repository-relative path, got {raw!r}")
+        candidate = root / relative
+        if candidate.resolve() != candidate:
+            raise ValueError(f"{flag}: path {raw!r} follows a symbolic link or escapes repository root")
+        entries[raw] = candidate
+    return entries
 
 
-def run_validation(root: pathlib.Path) -> dict[str, Any]:
+def _skill_ancestors(path: pathlib.Path, root: pathlib.Path) -> list[pathlib.Path]:
+    result = []
+    for directory in path.parents:
+        skill = directory / "SKILL.md"
+        if not skill.is_symlink() and skill.is_file():
+            result.append(directory)
+        if directory == root:
+            break
+    return result
+
+
+def _supported(path: pathlib.Path, root: pathlib.Path, explicit: bool) -> bool:
+    if path.name == "DESIGN.json" or path.parts[-2:] == ("agents", "openai.yaml"):
+        return True
+    return path.suffix.lower() == ".md" and (
+        explicit or path.name in GOVERNANCE_DOC_NAMES or LOCALIZED_README_RE.match(path.name)
+        or "skills" in path.relative_to(root).parts or bool(_skill_ancestors(path, root))
+    )
+
+
+def _discover_targets(
+    root: pathlib.Path, paths: list[str] | None, exclude: list[str] | None,
+    errors: list[str], warnings: list[str],
+) -> tuple[list[pathlib.Path], dict[str, Any]]:
+    requested = _scope_entries(root, paths, "--paths") if paths is not None else {".": root}
+    prefixes = _scope_entries(root, exclude, "--exclude") if exclude is not None else {}
+    hits = {raw: set() for raw in prefixes}
+    for raw, prefix in prefixes.items():
+        if any(char in raw for char in "*?[") and not prefix.exists():
+            warnings.append(f"--exclude: {raw!r} looks like a glob pattern; only literal prefixes match")
+
+    def excluded(path: pathlib.Path) -> bool:
+        matched = False
+        for raw, prefix in prefixes.items():
+            if path == prefix or prefix in path.parents:
+                hits[raw].add(path)
+                matched = True
+        return matched
+
+    def walk_error(exc: OSError) -> None:
+        errors.append(f"Unable to traverse directory ({exc})")
+
+    def discover(start: pathlib.Path):
+        if excluded(start):
+            return
+        if start.is_file():
+            if _supported(start, root, True):
+                yield start
+            if start.name == "SKILL.md":
+                agents = start.parent / "agents"
+                sidecar = agents / "openai.yaml"
+                if not agents.is_symlink() and not sidecar.is_symlink() and sidecar.is_file() and not excluded(sidecar):
+                    yield sidecar
+            return
+        for directory, subdirs, names in os.walk(start, onerror=walk_error):
+            base = pathlib.Path(directory)
+            subdirs[:] = sorted(
+                name for name in subdirs if name not in SKIP_DIRS and not excluded(base / name)
+            )
+            for name in names:
+                path = base / name
+                if excluded(path) or path.is_symlink() or not _supported(path, root, start != root):
+                    continue
+                if path.is_file():
+                    yield path
+
+    targets = set()
+    for raw, start in requested.items():
+        if not start.exists():
+            errors.append(f"--paths: Path {raw!r} does not exist")
+            continue
+        matched = set(discover(start))
+        if not matched and (paths is not None or prefixes):
+            errors.append(f"--paths: Path {raw!r} matched 0 supported targets; check paths and --exclude filters")
+        targets.update(matched)
+    scope = {}
+    if paths is not None:
+        scope["paths"] = paths
+    if prefixes:
+        scope["exclude"] = exclude
+        scope["exclude_hits"] = {raw: len(matches) for raw, matches in hits.items()}
+    return sorted(targets), scope
+
+
+def _sidecar_skill_name(path: pathlib.Path, root: pathlib.Path) -> str:
+    directory = path.parent.parent
+    if not _is_within(directory, root):
+        return ""
+    skill = directory / "SKILL.md"
+    if not skill.is_symlink() and skill.is_file():
+        text, _ = _read_utf8_file(skill, skill.relative_to(root))
+        if text:
+            metadata, _, _ = parse_frontmatter(text.removeprefix("\ufeff"))
+            name = (metadata or {}).get("name")
+            if isinstance(name, str) and name.strip():
+                return name.strip()
+    return directory.name if directory != root or skill.is_file() else ""
+
+
+def run_validation(
+    root: pathlib.Path, *, paths: list[str] | None = None, exclude: list[str] | None = None,
+) -> dict[str, Any]:
+    root = root.resolve()
+    if not root.is_dir():
+        return build_report(root, [], [], [], [f"Target root does not exist or is not a directory: {root}"], [])
     errors: list[str] = []
     warnings: list[str] = []
     checked_skills: list[str] = []
+    checked_sidecars: list[str] = []
     checked_docs: list[str] = []
     checked_design_json: list[str] = []
+    design_metrics = {}
 
-    def _on_walk_error(exc: OSError) -> None:
-        target = pathlib.Path(exc.filename) if exc.filename else root
-        try:
-            rel_target = target.relative_to(root)
-        except ValueError:
-            rel_target = target
-        errors.append(f"{rel_target}: Unable to traverse directory ({exc})")
-
-    discovered_files: list[pathlib.Path] = []
-    for dirpath, dirnames, filenames in os.walk(root, onerror=_on_walk_error):
-        # Prune SKIP_DIRS strictly on directory names relative to root (never ancestor dirs).
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
-        base = pathlib.Path(dirpath)
-        for fname in sorted(filenames):
-            candidate = base / fname
-            if candidate.is_file():
-                discovered_files.append(candidate)
-
-    discovered_files.sort(key=lambda p: p.relative_to(root).parts)
-    skill_dirs = sorted(
-        {p.parent for p in discovered_files if p.name == "SKILL.md"},
-        key=lambda p: p.relative_to(root).parts,
-    )
-    unreadable_skills: set[pathlib.Path] = set()
+    try:
+        discovered_files, scope = _discover_targets(root, paths, exclude, errors, warnings)
+    except (ValueError, OSError, RuntimeError) as exc:
+        return build_report(root, [], [], [], [str(exc)], warnings)
 
     for path in discovered_files:
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()
 
         if path.name == "SKILL.md":
-            checked_skills.append(str(rel))
-            e, w, readable = check_skill_file(path, root)
-            errors.extend(e)
-            warnings.extend(w)
+            checked_skills.append(rel)
+            skill_errors, skill_warnings, readable = check_skill_file(path, root)
+            errors.extend(skill_errors)
+            warnings.extend(skill_warnings)
             if not readable:
-                unreadable_skills.add(path)
+                checked_docs.append(rel)
+                continue
 
         if path.suffix.lower() == ".md":
-            in_skill_dir = any(_is_within(path, skill_dir) for skill_dir in skill_dirs)
-            in_rel_skills = "skills" in rel.parts
-            is_governance_doc = path.name in GOVERNANCE_DOC_NAMES or bool(
-                LOCALIZED_README_RE.match(path.name)
+            checked_docs.append(rel)
+            refs_dir = next(
+                (directory / "references" for directory in _skill_ancestors(path, root)
+                 if _is_within(path, directory / "references")), None,
             )
-            if is_governance_doc or in_skill_dir or in_rel_skills:
-                checked_docs.append(str(rel))
-                if path not in unreadable_skills:
-                    refs_dir = _find_enclosing_refs_dir(path, skill_dirs)
-                    e, w = check_markdown_links(path, root, refs_dir=refs_dir)
-                    errors.extend(e)
-                    warnings.extend(w)
-
-        if path.name == "DESIGN.json":
-            checked_design_json.append(str(rel))
-            e, w = check_design_json(path, root)
-            errors.extend(e)
-            warnings.extend(w)
+            issues, notes = check_markdown_links(path, root, refs_dir=refs_dir)
+        elif path.name == "DESIGN.json":
+            checked_design_json.append(rel)
+            issues, notes, metrics = check_design_json(path, root)
+            if metrics is not None:
+                design_metrics[rel] = metrics
+        else:
+            checked_sidecars.append(rel)
+            issues, notes = check_openai_sidecar(path, root, _sidecar_skill_name(path, root))
+        errors.extend(issues)
+        warnings.extend(notes)
 
     return build_report(
         root=root,
         checked_skills=checked_skills,
+        checked_sidecars=checked_sidecars,
         checked_docs=checked_docs,
         checked_design_json=checked_design_json,
+        scope=scope,
+        design_json_metrics=design_metrics,
         errors=errors,
         warnings=warnings,
     )
@@ -1834,29 +1981,28 @@ def main() -> int:
         help="Target repository root directory to validate (default: current directory).",
     )
     parser.add_argument(
+        "--paths", nargs="+", action="extend",
+        help="Validate selected relative files or directories; each must match at least one supported target.",
+    )
+    parser.add_argument(
+        "--exclude", nargs="+", action="extend",
+        help="Skip literal repository-relative path prefixes, not globs.",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit validation result as machine-readable JSON.",
     )
     args = parser.parse_args()
 
-    root = pathlib.Path(args.root).resolve()
-    if not root.is_dir():
-        msg = f"Target root does not exist or is not a directory: {root}"
-        report = build_report(root, [], [], [], [msg], [])
-        if args.json:
-            print(json.dumps(report, ensure_ascii=False, indent=2))
-        else:
-            print(f"ERROR: {msg}", file=sys.stderr)
-        return 1
-
-    report = run_validation(root)
+    report = run_validation(pathlib.Path(args.root), paths=args.paths, exclude=args.exclude)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         status = "PASS" if report["ok"] else "FAIL"
         print(
             f"[{status}] Validated {len(report['checked_skills'])} SKILL.md, "
+            f"{len(report['checked_sidecars'])} sidecar(s), "
             f"{len(report['checked_markdown_files'])} Markdown file(s), "
             f"{len(report['checked_design_json'])} DESIGN.json file(s)."
         )

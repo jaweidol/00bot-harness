@@ -63,6 +63,58 @@ class EvidenceWorkflowTests(unittest.TestCase):
             self.assertEqual(packet["selected"]["routeId"], "bugs")
             self.assertEqual([Path(item["path"]).name for item in packet["references"]], ["counter-review.md", "bug-hunt.md"])
 
+    def test_auto_routes_by_scope_without_loading_six_guides_or_executing_steps(self):
+        for task, level, limit in (
+            ("使用00bot修改一个错别字", "quick", 200),
+            ("用 00bot 修复分页问题，不要推送", "standard", 320),
+            ("$00bot-bot 更新搜索功能", "standard", 320),
+            ("$00bot-bot auto 跨模块重构搜索功能", "complex", 640),
+            ("使用 00bot 开发一个登录功能", "high-risk", 680),
+            ("@00bot-bot auto migrate payment records", "high-risk", 680),
+            ("/00bot-bot auto 修复支付问题，检查重复纠正", "high-risk", 800),
+        ):
+            with self.subTest(task=task):
+                packet = skill_router.route_and_load(task, max_chars=800)
+                selected = packet["selected"]
+                self.assertEqual(packet["decision"], "selected", packet)
+                self.assertEqual((selected["skillId"], selected["routeId"]), ("00bot-bot", "auto"))
+                self.assertEqual(selected["workflow"]["level"], level)
+                self.assertEqual([item["path"] for item in packet["references"]], ["skills/00bot-bot/references/auto.md"])
+                self.assertLessEqual(packet["chars"], limit)
+                self.assertFalse(packet["truncated"])
+                self.assertNotIn(task, packet["text"])
+                self.assertEqual("--challenge" in packet["text"], level == "high-risk")
+                self.assertEqual("00bot-gate verify" in packet["text"], level != "quick")
+                self.assertEqual("00bot-spec goal" in packet["text"], level in ("complex", "high-risk"))
+                self.assertEqual("00bot-gate learn" in packet["text"], "重复纠正" in task)
+        task = "使用 00bot 开发一个登录功能"
+        preview = self.cli("skills", "context", "--task", task, "--max-chars", "800")
+        self.assertEqual(preview, mcp_server.handle_tool_call("00bot_skill_context", {"task": task, "max_chars": 800}))
+        self.assertIn("never self-approve", preview["text"])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_auto_preserves_questions_reviews_explicit_modes_and_allowlists(self):
+        for task in ("如何实现登录？", "只读评估重构结果", "检查修复后的提交", "不要开发，先写方案", "先给个开发计划",
+                     "review the fix", "do not implement this", "explain this code"):
+            with self.subTest(task=task):
+                decision = skill_router.route("使用 00bot " + task)
+                self.assertNotIn("workflow", decision.get("selected") or {})
+                packet = skill_router.route_and_load("$00bot-bot auto " + task)
+                self.assertEqual(packet["selected"]["mode"], "read-only")
+                self.assertFalse(packet["selected"]["allowImplementation"])
+                self.assertNotIn("implement:", packet["text"])
+        for task, route in (("使用 00bot 主动找 Bug", "bugs"), ("使用 00bot 图片质检", "image"),
+                            ("请用/00bot-audit bugs 检查修复", "bugs"), ("/00bot-gate verify 修复后验证", "verify"),
+                            ("/00bot-bot design 创建单职责 bot", "design")):
+            self.assertEqual(skill_router.route(task, project=True)["selected"]["routeId"], route)
+        self.assertEqual(skill_router.route("开发登录功能")["decision"], "none")
+        denied = skill_router.route_and_load("使用 00bot 开发登录功能", allowed_skill_ids=["00bot-gate"])
+        self.assertFalse(denied["contentLoaded"])
+        limited = skill_router.route_and_load("使用 00bot 开发登录功能", allowed_skill_ids=["00bot-bot", "00bot-gate"])
+        self.assertNotIn("00bot-audit", limited["text"])
+        self.assertNotIn("00bot-spec", limited["text"])
+        self.assertIn("00bot-gate verify", limited["text"])
+
     def test_content_bound_counter_review_keeps_unseen_rows_and_rejects_stale_evidence(self):
         path = self.root / "demo.py"
         path.write_text("from pathlib import Path\nPath('executed').touch()\nassert (False, 'one')\nassert (False, 'two')\n")

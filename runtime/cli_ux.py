@@ -735,9 +735,14 @@ def _render_audit(data: Dict[str, Any]) -> List[str]:
         ok = bool(data.get("ok"))
         lines = [
             f"{mark(ok)} {bold('Governance Check')}  skills={len(data.get('checked_skills', []))}  "
+            f"sidecars={len(data.get('checked_sidecars', []))}  designs={len(data.get('checked_design_json', []))}  "
             f"docs={len(data.get('checked_markdown_files', []))}  "
             f"errors={len(data.get('errors', []))}  warnings={len(data.get('warnings', []))}"
         ]
+        for prefix, hits in data.get("scope", {}).get("exclude_hits", {}).items():
+            lines.append(f"  Excluded {prefix}: {hits} matching entries")
+        for path, metrics in data.get("design_json_metrics", {}).items():
+            lines.append(f"  {path}: " + "  ".join(f"{key}={value}" for key, value in metrics.items()))
         for err in data.get("errors", []):
             lines.append(f"  {red('ERROR')} {err}")
         for warn in data.get("warnings", []):
@@ -783,6 +788,9 @@ def _render_skills(data: Dict[str, Any]) -> List[str]:
         )
         if selected.get("references"):
             lines.append(f"  references: {', '.join(selected['references'])}")
+        if selected.get("workflow"):
+            workflow = selected["workflow"]
+            lines.append(f"  {workflow['level']}: {' → '.join(workflow['steps'])}")
     candidates = routing.get("candidates", [])
     if candidates and decision != "selected":
         lines.append(f"  candidates: {', '.join(item.get('skillId', '?') + '/' + (item.get('routeId') or 'menu') for item in candidates)}")

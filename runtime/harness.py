@@ -1538,6 +1538,14 @@ def _add_audit_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParse
         "(workspace-relative or absolute)",
     )
     p_audit.add_argument(
+        "--paths", nargs="+", action="extend", metavar="PATH",
+        help="Governance: relative files or directories, each must match a supported target",
+    )
+    p_audit.add_argument(
+        "--exclude", nargs="+", action="extend", metavar="PREFIX",
+        help="Governance: literal workspace-relative path prefixes to skip (no globs)",
+    )
+    p_audit.add_argument(
         "--artifact-dir",
         action="append",
         default=[],
@@ -2319,6 +2327,10 @@ def _main(argv: List[str]) -> int:
         return 0
 
     if args.cmd == "audit":
+        if args.action != "governance" and (args.paths or args.exclude):
+            p_audit.error("--paths and --exclude require audit governance")
+        if args.action == "governance" and args.target != ".":
+            p_audit.error("audit governance uses --paths instead of --target")
         if args.challenge and (args.action != "bugs" or args.enqueue):
             p_audit.error("--challenge requires audit bugs without --enqueue")
         if args.observations_stdin != (args.action in ("triage", "flaky")):
@@ -2369,7 +2381,7 @@ def _main(argv: List[str]) -> int:
             emit(res)
             return 0
         if args.action == "governance":
-            res = audit_bridge.run_governance_audit(ws)
+            res = audit_bridge.run_governance_audit(ws, paths=args.paths, exclude=args.exclude)
             emit(res)
             return 0 if res.get("ok") else 1
         if args.action == "artifacts":

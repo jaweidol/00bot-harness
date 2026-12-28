@@ -218,6 +218,22 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(turn["skillRouting"]["estimatedTokenMethod"], "chars_div_4")
         self.assertRegex(turn["skillRouting"]["prefixSha256"], r"^[a-f0-9]{64}$")
 
+    def test_auto_workflow_adds_one_short_user_hint_without_an_extra_request(self) -> None:
+        self.open_url.return_value = io.BytesIO(json.dumps({
+            "model": "resolved", "choices": [{"message": {"content": "ok"}}],
+        }).encode("utf-8"))
+        profile = {"skills": ["00bot-bot", "00bot-gate", "00bot-audit", "00bot-spec"]}
+        task = "开发一个登录功能"
+        turn = llm_runner.execute_bot_turn(profile, task, model="selected")
+        self.open_url.assert_called_once()
+        messages = json.loads(self.open_url.call_args.args[0].data)["messages"]
+        self.assertNotIn("00bot auto", messages[0]["content"])
+        self.assertEqual(messages[1]["content"].count("00bot auto (high-risk)"), 1)
+        self.assertEqual(turn["skillRouting"]["workflow"]["level"], "high-risk")
+        self.assertLessEqual(turn["skillRouting"]["chars"], 800)
+        limited = llm_runner._runtime_skill_packet({"skills": ["00bot-bot"]}, task)
+        self.assertFalse(limited["contentLoaded"])
+
     def test_timeout_and_bad_responses_cannot_pass_quiet_probe(self) -> None:
         for payload in ({}, {"error": {"message": "private"}}, {"choices": []}, {"choices": [{"message": {}}]}):
             with self.assertRaises(RuntimeError):

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agent_runners
+import autopilot
 import autopilot_state as state
 import factory
 import factory_memory
@@ -161,7 +162,7 @@ class FactoryRoutingTests(AutopilotTestBase):
         with patch.object(skill_router, "route_and_load", return_value=packet) as load:
             result = self.run_goal([turn(plan("fixed")), turn(APPROVED)], self.build)
         self.assertEqual(result["outcome"], "converged", result)
-        load.assert_called_once_with("Create a marker", max_chars=3200)
+        load.assert_called_once_with("Create a marker", max_chars=3200, project=True)
         skills = result["routing"]["skills"]
         self.assertEqual((skills["skillId"], skills["routeId"]), ("00bot-gate", "repair"))
         self.assertEqual(skills["savedChars"], 8918)
@@ -171,6 +172,26 @@ class FactoryRoutingTests(AutopilotTestBase):
         self.assertTrue(all(call["skillContextChars"] == 82 for call in calls))
         for entry in self.observer.call_args_list + self.builder.call_args_list:
             self.assertEqual(entry.kwargs["brief"].count("Capsule marker"), 1)
+
+    def test_default_project_workflow_reuses_the_existing_calls_and_excludes_repair_runs(self):
+        with patch.object(skill_router, "route_and_load", wraps=skill_router.route_and_load) as load:
+            result = self.run_goal([turn(plan("fixed")), turn(APPROVED)], self.build)
+        load.assert_called_once()
+        self.assertEqual(result["outcome"], "converged", result)
+        self.assertEqual(result["routing"]["skills"]["workflow"]["steps"],
+                         ["implement", "00bot-audit bugs", "00bot-gate verify"])
+        self.assertEqual((self.observer.call_count, self.builder.call_count), (2, 1))
+        calls = self.record(result)["calls"]
+        self.assertEqual(len({entry["skillContextSha256"] for entry in calls}), 1)
+        self.assertTrue(all(entry["skillContextChars"] <= 320 for entry in calls))
+        for call in self.observer.call_args_list + self.builder.call_args_list:
+            self.assertEqual(call.kwargs["brief"].count("00bot auto (standard)"), 1)
+        goal = "修复支付问题"
+        self.assertIn("--challenge", autopilot.build_instructions("test-builder", goal, []))
+        with patch.object(skill_router, "route") as route:
+            repair = autopilot.build_instructions("test-builder", goal, [], repair=True)
+        route.assert_not_called()
+        self.assertIn("Leave the case and evidence files untouched.", repair)
 
     def test_rejection_escalates_rework_and_planners_receive_one_copy_of_each_reference(self):
         findings = REJECTED["findings"] * 20

@@ -69,14 +69,14 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "subcommand": "code",
         "command": "/00bot-audit code",
         "mode": "Mode R",
-        "domain": "Code correctness, concurrency/precision edge cases, and unnecessary complexity subtraction",
+        "domain": "Focused review, diff sign-off, correctness and overengineering",
         "reference": "skills/00bot-audit/references/code-quality.md",
     },
     {
         "subcommand": "structure",
         "command": "/00bot-audit structure",
         "mode": "Mode R",
-        "domain": "Module ownership, monolith splitting, micro-file consolidation, and DAG dependency blueprint",
+        "domain": "Rule ownership, module boundaries, tool and archive lifecycle",
         "reference": "skills/00bot-audit/references/module-structure.md",
     },
     {
@@ -111,7 +111,7 @@ AUDIT_SUBCOMMANDS: List[Dict[str, str]] = [
         "subcommand": "test",
         "command": "/00bot-audit test",
         "mode": "Mode R",
-        "domain": "Test suite deduplication, high-risk coverage gaps, and fast incremental pre-commit gates",
+        "domain": "Lean contract matrix, shadow checks, test slimming and CI gates",
         "reference": "skills/00bot-audit/references/test-and-gates.md",
     },
     *[{
@@ -302,24 +302,15 @@ def build_audit_menu(workspace: Path) -> Dict[str, Any]:
     }
 
 
-def run_governance_audit(workspace: Path) -> Dict[str, Any]:
+def run_governance_audit(
+    workspace: Path, *, paths: Optional[List[str]] = None, exclude: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     """Runs `00bot-audit/scripts/verify_governance.py` deterministically against `workspace`."""
-    root = workspace.resolve()
-    if not root.is_dir():
-        return {
-            "ok": False,
-            "root": str(root),
-            "checked_skills": [],
-            "checked_markdown_files": [],
-            "checked_design_json": [],
-            "errors": [f"Target root does not exist or is not a directory: {root}"],
-            "warnings": [],
-        }
     mod = _load_script_module(
         "zerobot_audit_verify_governance",
         AUDIT_SKILL_DIR / "scripts" / "verify_governance.py",
     )
-    return mod.run_validation(root)
+    return mod.run_validation(workspace, paths=paths, exclude=exclude)
 
 
 def run_bug_scan(

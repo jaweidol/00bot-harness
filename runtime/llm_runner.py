@@ -121,6 +121,7 @@ def _runtime_skill_packet(profile: Dict[str, Any], user_message: str) -> Optiona
             user_message,
             allowed_skill_ids=allowed,
             max_chars=2_400,
+            project={"00bot-bot", "00bot-audit", "00bot-gate"}.issubset(allowed),
         )
     except (OSError, RuntimeError, ValueError):
         return None
@@ -412,6 +413,8 @@ def execute_bot_turn(
             "omittedReferences": skill_packet.get("omittedReferences", []),
             "prefixSha256": skill_packet.get("cache", {}).get("prefixSha256"),
         }
+        if selected.get("workflow"):
+            response["skillRouting"]["workflow"] = selected["workflow"]
     return response
 
 

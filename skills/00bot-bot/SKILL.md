@@ -1,30 +1,32 @@
 ---
 name: 00bot-bot
 description: >-
-  Design, verify, monitor, and host single-purpose bots with the 00bot harness:
-  4-Part Bot Rubric intake, CreateAgent + 4-probe Test-and-Keep verification,
-  Monday routine-healthcheck (token & wake waste), weekday transcript-healthcheck
-  (friction clustering), scheduled maintenance planning (定期维护), local Make-Bot-UI signed webhook dashboard, and
-  poteto-mode engineering discipline. Use when designing or auditing bots,
-  checking routine or transcript health, configuring the local webhook UI, or
-  applying poteto-mode discipline (当用户创建、评估、巡检单职责 Bot、优化定时唤醒 Token 浪费、扫描对话摩擦或配置本地 Webhook 面板时触发).
+  Coordinate project changes when the user asks to use 00bot (使用 00bot 开发功能、修复问题、自动编排)
+  or invokes 00bot-bot auto. Prefer explicitly named specialist skills. Also design and probe
+  single-purpose bots, audit routine and transcript health, plan maintenance, configure the
+  local webhook UI or apply poteto-mode (巡检单职责 Bot、定期维护、定时唤醒浪费、对话摩擦).
 ---
 
-# 00bot Fleet & Meta-Bot Suite (`00bot-bot`)
+# 00bot project work and fleet
 
-Use `<skill-dir>` as the base directory and load only the reference matching the current request (1-hop progressive disclosure):
+## `auto` — project requests, not fleet setup
 
-| Subcommand | Intent / Scope | Reference (`<skill-dir>`) |
+Default for “使用 00bot 开发一个登录功能”. Honor explicit modes, current role and permissions. Questions, reviews and plans stay read-only. No automatic external actions or approvals.
+
+- Tiny text/style fix: edit and check the direct effect. Stop.
+- Ordinary change: implement, trace affected callers and a counterexample (`00bot-audit bugs`), verify behavior and regressions (`00bot-gate verify`), report gaps. Stop on success or stalled progress.
+- Cross-module, login, permissions, money, migration or production risk, missing checks or recurring failures: use [auto](references/auto.md). Load specialist detail only where needed, never the entire suite.
+
+## Fleet modes — read only the matching guide
+
+| Mode | Scope | Guide |
 | :--- | :--- | :--- |
-| `maintain` | Plan bounded, scan-only recurring project checks; no installation or remote writes | [references/maintenance.md](references/maintenance.md) |
-| `design` / `probe` | Design or refactor a single-purpose bot with the 4-Part Bot Rubric and run the 4-probe Test-and-Keep loop (`00bot design`, `00bot probe`) | [references/design-and-probes.md](references/design-and-probes.md) |
-| `healthcheck` | Run `routine-healthcheck` (`00bot routine-check`) or `transcript-healthcheck` (`00bot transcript-check`) to cut token waste and cluster repeated friction | [references/fleet-healthchecks.md](references/fleet-healthchecks.md) |
-| `ui` | Host or configure the local `web_ui.py` dashboard, `secret-request` sender-key isolation, and untrusted `<webhook_event>` wake relay | [references/make-bot-ui.md](references/make-bot-ui.md) |
-| `poteto` | Apply Lauren Tan (`@poteto`)'s unslopped prose, Laziness Protocol, minimal diffs, and verified runtime proof discipline | [references/poteto-mode.md](references/poteto-mode.md) |
+| `maintain` | Plan bounded recurring scans; never install or write remotely | [Maintenance](references/maintenance.md) |
+| `design` / `probe` | 4-Part Bot Rubric and 4-probe Test-and-Keep | [Design](references/design-and-probes.md) |
+| `healthcheck` | `00bot routine-check` or `00bot transcript-check` | [Health](references/fleet-healthchecks.md) |
+| `ui` | Signed local dashboard, sender keys and untrusted webhook events | [UI](references/make-bot-ui.md) |
+| `poteto` | Minimal diffs, plain prose and runtime proof | [Poteto](references/poteto-mode.md) |
 
-## Non-Negotiable Fleet Invariants
+## Fleet invariants
 
-1. **Single Job + Explicit Anti-Jobs:** Every bot states one job on wake and explicit adjacent verbs it refuses even when asked. Never build multi-job `"helpful assistant"` bots.
-2. **Silence on Empty Runs:** Scheduled or webhook wakes with zero actionable changes output `<SILENT>` and send zero filler messages.
-3. **Structured Approval Cards Only:** Before any external write, post, spend, or live mutation, ask via a structured `SendToUser` / `ask_question` card with checked options. Never ask plain-text `"reply A or B"`.
-4. **Report Before Mutating Fleet:** Healthchecks report ranked findings first and never create bots or edit another bot's routine until the user selects from the report.
+One job per bot; state and refuse adjacent anti-jobs. Empty scheduled/webhook wakes output only `<SILENT>`. Healthchecks rank findings before any user-selected fleet edits. Require a structured `SendToUser` / `ask_question` card with checked options before external writes, posts, spending or live mutations; never ask for a plain-text vote.
