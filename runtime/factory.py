@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -45,8 +46,53 @@ class RunHalted(RuntimeError):
 def validate_factory_options(runner: str, jobs: int) -> None:
     if runner not in agent_runners.EDITING_RUNNERS:
         raise ValueError("factory requires --runner claude or codex, including for --plan-only")
+    _validate_jobs(jobs)
+
+
+def _validate_jobs(jobs: int) -> None:
     if type(jobs) is not int or not 1 <= jobs <= 8:
         raise ValueError("--jobs must be between 1 and 8")
+
+
+def run_auto(
+    goal: str, workspace: Path, *, execute: bool = False, runner: str = "", jobs: Optional[int] = None,
+    verify: Optional[list[str]] = None, verify_timeout: float = autopilot.DEFAULT_VERIFY_TIMEOUT,
+    max_tokens: Optional[int] = None, budget_usd: Optional[float] = None, model: str = "",
+    max_rounds: int = 3, max_minutes: float = 30.0, runner_timeout: float = 900.0,
+) -> dict:
+    """Preview locally. Only an explicit, bounded Factory request can start other agents."""
+    preview = {"outcome": "preview"}
+    try:
+        decision = skill_router.route(goal, project=True)
+        selected = decision.get("selected") or {}
+        workflow = selected.get("workflow") or {}
+        dispatch = workflow.get("dispatch") or {
+            "mode": "specialist" if selected else "read-only", "jobs": 0, "independentReview": False,
+            "reason": "specialist-route" if selected else decision["decision"],
+        }
+        preview.update(skillId=selected.get("skillId"), routeId=selected.get("routeId"),
+                       level=workflow.get("level"), dispatch=dispatch)
+        if jobs is not None:
+            _validate_jobs(jobs)
+            dispatch["jobs"] = min(jobs, dispatch["jobs"])
+        if not execute:
+            return preview
+        if dispatch["mode"] != "factory" or not selected.get("allowImplementation"):
+            raise ValueError(f"{dispatch['mode']} route: no Factory execution; return to the host")
+        if runner not in agent_runners.EDITING_RUNNERS:
+            raise ValueError("auto --execute requires --runner codex or claude")
+        if not verify:
+            raise ValueError("auto --execute requires an approved --verify command")
+        if max_tokens is None and budget_usd is None:
+            raise ValueError("auto --execute requires --max-tokens or a Claude --budget-usd")
+    except ValueError as exc:
+        return {**preview, "outcome": "refused", "reason": scrub(str(exc))}
+    result = run_factory(
+        goal, workspace, verify=verify, runner=runner, jobs=dispatch["jobs"], verify_timeout=verify_timeout,
+        max_tokens=max_tokens, budget_usd=budget_usd, reuse_lessons=False, _auto_route=decision, model=model,
+        max_rounds=max_rounds, max_minutes=max_minutes, runner_timeout=runner_timeout,
+    )
+    return {**preview, **result}
 
 
 def _touched_paths(checkout: Path) -> list[str]:
@@ -82,6 +128,7 @@ class FactoryRun:
         self.policy = policy
         self.retry = retry
         self.route_skills = route_skills
+        self.auto_route: Optional[dict] = None
         self._skill_packet: Optional[dict] = None
         self.protect_checks = False
         self.routing = {
@@ -194,6 +241,7 @@ class FactoryRun:
         else:
             summary["iterations"] = [{
                 "tasks": [task["id"] for task in iteration.get("plan", {}).get("tasks", [])],
+                "batches": [batch["tasks"] for batch in iteration["batches"]],
                 "failedChecks": [check["id"] for check in iteration.get("checks", []) if not check["passed"]],
                 "approved": iteration.get("review", {}).get("approved"),
                 "status": iteration.get("status", outcome),
@@ -212,6 +260,9 @@ class FactoryRun:
         return min(remaining, self.limits.get(key) or self.limits["runnerTimeoutSec"])
 
     def allowance(self, workers: int = 1) -> Optional[float]:
+        max_tokens = self.limits.get("maxTokens")
+        if max_tokens is not None and (self.record.get("usage", {}).get("totalTokens") or 0) >= max_tokens:
+            raise RunHalted("limit", "--max-tokens exhausted")
         if self.budget is None:
             return None
         remaining = self.budget - self.spent
@@ -263,7 +314,7 @@ class FactoryRun:
             call_tokens = observed_usage.get("totalTokens") if isinstance(observed_usage, dict) else None
             if call_tokens is None:
                 raise RunHalted("limit", f"{stage} token usage unavailable with --max-tokens")
-            total_used = token_usage.summarize_usage([c.get("usage") for c in self.calls]).get("totalTokens") or 0
+            total_used = self.record["usage"]["totalTokens"] or 0
             if total_used > max_tokens:
                 raise RunHalted("limit", "--max-tokens exhausted")
         self.timeout()
@@ -287,8 +338,12 @@ class FactoryRun:
         if self._skill_packet is not None:
             return self._skill_packet["text"]
         try:
-            packet = skill_router.route_and_load(self.goal, max_chars=3_200, project=True)
-            routing = packet["routing"]
+            if self.auto_route:
+                routing = self.auto_route
+                packet = skill_router.build_context(routing, max_chars=3_200)
+            else:
+                packet = skill_router.route_and_load(self.goal, max_chars=3_200, project=True)
+                routing = packet["routing"]
             selected = routing.get("selected") or {}
             references = [item["path"] for item in packet.get("references", [])]
             self.routing["skills"] = {
@@ -355,8 +410,9 @@ class FactoryRun:
         factory_git.assert_checkout(self.worktree, self.branch, self.head)
         return factory_review.parse_reply(turn["summary"])
 
-    def build_batch(self, plan: dict, batch: list[dict], feedback: str) -> tuple[list[str], str]:
-        allowance = self.allowance(len(batch))
+    def build_batch(
+        self, plan: dict, batch: list[dict], feedback: str, allowance: Optional[float],
+    ) -> tuple[list[str], str]:
         with ExitStack() as stack:
             checkouts = {}
             for task in batch:
@@ -423,12 +479,15 @@ class FactoryRun:
         completed = set()
         while len(completed) < len(plan["tasks"]):
             ready = factory_plan.ready_tasks(plan, completed)
-            batch = factory_plan.select_non_conflicting_batch(ready, self.limits["jobs"])
+            batch = factory_plan.select_non_conflicting_batch(
+                ready, self.limits["jobs"], require_ownership=bool(self.auto_route),
+            )
+            allowance = self.allowance(len(batch))
             ids = [task["id"] for task in batch]
             entry = {"base": self.head, "tasks": ids}
             iteration["batches"].append(entry)
             self.save("building")
-            commits, violation = self.build_batch(plan, batch, feedback)
+            commits, violation = self.build_batch(plan, batch, feedback, allowance)
             if violation:
                 iteration["status"] = "conflict"
                 return violation
@@ -580,7 +639,7 @@ class FactoryRun:
             else:
                 reply = self.observe(
                     "planner", factory_plan.planning_prompt, self.goal, iteration["project"], steps, issue,
-                    contract=contract, lessons=lessons,
+                    contract=contract, lessons=lessons, builder_limit=self.limits["jobs"] if self.auto_route else None,
                 )
                 plan = factory_plan.validate_plan(reply)
             if len(self.iterations) > 1:
@@ -613,7 +672,17 @@ class FactoryRun:
         self.timeout()
         factory_git.require_local_git()
         self.base = self.head = state.resolve_base(self.workspace, base)
-        self.record.update(base={"ref": scrub(base), "commit": self.base}, mainTreeDirty=state.main_tree_dirty(self.workspace))
+        if self.auto_route:
+            if state.git(self.workspace, ["rev-parse", "--show-prefix"]).stdout.strip():
+                raise RunHalted("refused", "auto requires the Git project root")
+            dirty = bool(state.git(self.workspace, [
+                "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none",
+            ]).stdout)
+        else:
+            dirty = state.main_tree_dirty(self.workspace)
+        self.record.update(base={"ref": scrub(base), "commit": self.base}, mainTreeDirty=dirty)
+        if self.auto_route and dirty:
+            raise RunHalted("refused", "auto requires a clean Git project; pending edits are not part of HEAD")
         if plan_only:
             self.branch = ""
             with factory_git.task_checkout(self.workspace, self.worktree, self.base):
@@ -658,8 +727,10 @@ def run_factory(
     retry: bool = False, resume_from: Optional[str] = None,
     planner_timeout: Optional[float] = None, reviewer_timeout: Optional[float] = None, direct_fix: bool = True,
     speculative_review: bool = False, parallel_checks: bool = False, max_tokens: Optional[int] = None,
-    _lock_held: bool = False,
+    _lock_held: bool = False, _auto_route: Optional[dict] = None,
 ) -> dict:
+    if os.environ.get("ZEROBOT_WORKER"):
+        return {"outcome": "refused", "reason": "workers cannot start nested Factory runs"}
     workspace = Path(workspace).resolve()
     runner = runner.lower().strip()
     names = (model, planner_model, reviewer_model, core_model, fast_model)
@@ -675,6 +746,10 @@ def run_factory(
     run = FactoryRun(
         workspace, goal, runner, policy, limits, optimize_context, reuse_lessons, retry, route_skills
     )
+    if _auto_route:
+        run.auto_route = _auto_route
+        run.record["dispatch"] = _auto_route["selected"]["workflow"]["dispatch"]
+        run.protect_checks = True
     try:
         agent_runners.validate_runner(runner)
         validate_factory_options(runner, jobs)

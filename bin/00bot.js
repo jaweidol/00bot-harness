@@ -18,7 +18,7 @@ Usage:
 
 Bot commands:
   doctor, init, list, design, probe, run, routine-check, transcript-check,
-  lessons, export, audit, skills, autopilot, factory, evolve, deliver, ui,
+  lessons, export, audit, skills, auto, autopilot, factory, evolve, deliver, ui,
   tick, schedule, capture, verify
 
 FactGate commands:
@@ -29,6 +29,7 @@ Quick start:
   00bot design --from "triage new issues hourly" --dry-run
                                                  draft a bot from one sentence
   00bot probe <bot>                              verify a bot (names and prefixes work)
+  00bot auto --goal "..."                        preview host vs. Factory dispatch without model calls
   00bot factory --workspace . --goal "..."       plan, build in parallel, verify and review
   00bot audit bugs --workspace .                 find new bug candidates without running project code
   00bot audit bugs --challenge                   prepare a read-only counter-review

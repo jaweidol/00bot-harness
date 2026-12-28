@@ -1844,6 +1844,17 @@ def _main(argv: List[str]) -> int:
     p_export.add_argument("--target", action="append", choices=["all", *exporters.TARGETS], default=[],
                           help="Export target (repeatable; default: all)")
 
+    p_dispatch = sub.add_parser(
+        "auto", allow_abbrev=False, help="Preview host vs. Factory dispatch, or explicitly run a bounded Factory task",
+    )
+    p_dispatch.add_argument("--workspace", default=".", help="Clean trusted Git root for --execute (default: .)")
+    p_dispatch.add_argument("--execute", action="store_true",
+                            help="Start the recommended Factory only; requires runner, verification and a usage cap")
+    p_dispatch.add_argument("--runner", choices=("codex", "claude"), help="Authorized agent CLI for --execute")
+    p_dispatch.add_argument("--jobs", type=int, help="Lower the automatic builder ceiling (1-8; never forces parallelism)")
+    p_dispatch.add_argument("--verify", action="append", default=[], metavar="COMMAND",
+                            help="Approved local check for --execute, run without a shell (repeatable)")
+
     # autopilot (closed-loop autonomous project runner)
     p_auto = sub.add_parser(
         "autopilot",
@@ -1896,14 +1907,14 @@ def _main(argv: List[str]) -> int:
     p_stats.add_argument("--workspace", default=".", help="Git project root (default: .)")
     p_stats.add_argument("--all-projects", action="store_true", help="Include every project under ZEROBOT_HOME")
     p_stats.add_argument("--last", type=int, metavar="N", help="Only the most recent N runs")
-    for command in (p_auto, p_factory):
+    for command in (p_dispatch, p_auto, p_factory):
         command.add_argument("--goal", required=True, help="Requirement or goal to achieve in the target project")
     for command in (p_auto, p_factory, p_ui, p_evolve):
         command.add_argument(
             "--verify", action="append", default=[], metavar="COMMAND",
             help="Verification command, run without a shell; repeat for several steps (auto-detected if omitted)",
         )
-    for command in (p_auto, p_factory, p_ui, p_evolve, p_deliver):
+    for command in (p_dispatch, p_auto, p_factory, p_ui, p_evolve, p_deliver):
         command.add_argument("--verify-timeout", type=float, default=300.0,
                              help="Seconds per verification step, max 1800 (default: 300)")
     p_auto.add_argument("--verify-cmd", default="", help=argparse.SUPPRESS)
@@ -1943,13 +1954,13 @@ def _main(argv: List[str]) -> int:
         command.add_argument("--keep-failed", action="store_true", help="Keep the worktree and branch after failure")
     for command in (p_ui, p_evolve):
         command.add_argument("--runner", choices=("codex", "claude"), default="codex", help="Factory runner (default: codex)")
-    for command in (p_auto, p_tick, p_factory, p_ui, p_evolve):
+    for command in (p_dispatch, p_auto, p_tick, p_factory, p_ui, p_evolve):
         command.add_argument("--max-rounds" if command in (p_auto, p_tick) else "--max-iterations",
                              dest="max_rounds", type=int, default=3, help="Max iterations, 1-10 (default: 3)")
         command.add_argument("--max-minutes", type=float, default=30.0, help="Wall-clock limit per run (default: 30)")
         command.add_argument("--runner-timeout", type=float, default=900.0, help="Seconds per runner call, max 3600 (default: 900)")
         command.add_argument("--budget-usd", type=float, help="Per-run spend cap for Claude")
-        command.add_argument("--max-tokens", type=int, default=None, help="Universal host-enforced total token cap across runners")
+        command.add_argument("--max-tokens", type=int, default=None, help="Stop at the reported token limit; in-flight calls can exceed it")
         command.add_argument("--model", default="", help="Optional model override passed to the runner")
 
     p_schedule = sub.add_parser("schedule", help="Print a scheduler template for 00bot tick")
@@ -2226,7 +2237,7 @@ def _main(argv: List[str]) -> int:
         import factory_evolution
         return factory_evolution.run_delivery(run_id=args.run_id, **_delivery_options(args))
 
-    if args.cmd in ("autopilot", "factory", "tick", "ui", "evolve"):
+    if args.cmd in ("auto", "autopilot", "factory", "tick", "ui", "evolve"):
         options = dict(
             runner=args.runner,
             max_rounds=args.max_rounds,
@@ -2237,6 +2248,14 @@ def _main(argv: List[str]) -> int:
         )
         if args.max_tokens is not None:
             options["max_tokens"] = args.max_tokens
+        if args.cmd == "auto":
+            import factory
+            res = factory.run_auto(
+                args.goal, Path(args.workspace), execute=args.execute, jobs=args.jobs, verify=args.verify,
+                verify_timeout=args.verify_timeout, **options,
+            )
+            emit(res)
+            return {"preview": 0, "converged": 0, "refused": 2}.get(res["outcome"], 1)
         if args.cmd in ("factory", "tick", "ui", "evolve"):
             for name in ("jobs", "planner_model", "reviewer_model", "core_model", "fast_model",
                          "optimize_context", "reuse_lessons", "route_skills", "planner_timeout", "reviewer_timeout",

@@ -19,6 +19,25 @@
 - 复杂需求：先查清关键决策，定义可测目标，最后交接风险。缺验证入口才建议起草配方。登录、权限、支付、迁移等高风险改动增加反证检查；自查不算独立复核。
 - 已通过就停止。失败先看证据，再决定是否归并故障或分析偶发失败。重复纠正只提建议。编排不会自动审批配方、执行 Repair Case、注册定时任务或推送。
 
+### 自动选择并发数
+
+在支持工具调用的 Codex 或 Claude Code 里，`00bot-bot auto` 遇到跨模块或高风险需求时先调用已安装的 `00bot auto`。终端也可直接使用：
+
+```bash
+00bot auto --goal "开发前后端搜索功能并补测试" --json
+# 仅在可信、干净的 Git 项目根目录，确认允许模型调用、验证命令和本地候选提交后执行
+00bot auto --goal "开发前后端搜索功能并补测试" --execute --runner codex \
+  --verify "pnpm test" --jobs 2 --max-tokens 50000 --json
+```
+
+第一条只按目标文本估算，不查项目、不调模型；`factory --plan-only` 则会调用规划模型。`dispatch.mode` 为 `host` 时由当前会话直接处理，终端不会代为修改；`read-only`、`specialist` 也不能用 `--execute` 强行启动。要求“仅单 Agent”可取消委派。
+
+`factory` 表示建议委派：单项高风险需求最多同时 1 个开发者，跨模块通常 2–4 个。示例预估 3 个，`--jobs 2` 降至最多 2 个。规划、验证、独立只读复核分阶段进行，不计入 `jobs`。只有依赖已满足且声明的写入路径互不重叠的任务才能并行；未声明路径则单独执行。以 `iterations[].batches` 和 `usageByStage` 为准，不把上限当成实际调用数。
+
+`--execute` 需要指定 `--runner codex` 或 `--runner claude`、可信 `--verify` 和 `--max-tokens`（Claude 也可用 `--budget-usd`）。模型返回用量后才检查 Token 限额，在途调用可能超出；用量缺失或额度用完就不再发起下一批。验证命令以本机权限执行。保留既有检查，新增测试放新文件。成功改动只保留在本地候选分支，不自动合并、推送或发布。
+
+无需迁移已有 `factory`、`autopilot` 命令。更新 CLI 和 `00bot-bot` 后再使用新入口；初始化不会覆盖已有技能。实时 Bot 和 MCP 的路由本身不会启动子进程执行任务。
+
 `00bot skills context --task "使用 00bot 开发一个登录功能" --json` 和 MCP `00bot_skill_context` 只预览。查看 `selected.workflow`、`text` 和 `estimatedTokens`。运行时在 `auto` 下只抽取[一份指南](../skills/00bot-bot/references/auto.md)的相关步骤，共用已有调用；Factory 可用 `--no-route-skills` 关闭，Autopilot 的 Repair Case 不走该流程。实时 Bot 默认识别未点名的开发目标需要声明 `00bot-bot`、`00bot-audit` 和 `00bot-gate`；不会加入未声明的专项步骤。字符数除以四是粗估，不是账单。宿主读取技能文件、测试输出与重试另计。
 
 ## 聚焦体检与 Diff 复核

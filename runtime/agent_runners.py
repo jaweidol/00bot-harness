@@ -57,11 +57,13 @@ def validate_runner(runner: str) -> str:
     raise ValueError(f"unknown runner '{runner}'; choose one of: {', '.join(RUNNERS)}")
 
 
-def run_argv(argv: List[str], cwd: Path, timeout_sec: float) -> Tuple[int, bytes, bytes, bool]:
+def run_argv(argv: List[str], cwd: Path, timeout_sec: float, *, worker: bool = False) -> Tuple[int, bytes, bytes, bool]:
     """Run argv without a shell in its own process group so a timeout kills every child it started.
 
     A missing executable reports exit code 127 instead of raising."""
     popen_kwargs: Dict[str, Any] = {"start_new_session": True} if os.name == "posix" else {}
+    if worker:
+        popen_kwargs["env"] = {**os.environ, "ZEROBOT_WORKER": "1"}
     try:
         proc = subprocess.Popen(
             argv, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -90,7 +92,7 @@ def run_argv(argv: List[str], cwd: Path, timeout_sec: float) -> Tuple[int, bytes
 
 
 def _run(argv: List[str], cwd: Path, timeout_sec: float) -> Tuple[int, str, str, bool]:
-    code, out, err, timed_out = run_argv(argv, cwd, timeout_sec)
+    code, out, err, timed_out = run_argv(argv, cwd, timeout_sec, worker=True)
     return code, out.decode("utf-8", errors="replace"), err.decode("utf-8", errors="replace"), timed_out
 
 

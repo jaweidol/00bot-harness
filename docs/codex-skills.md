@@ -19,6 +19,25 @@ Say “Use 00bot to fix pagination” in a host supporting implicit skills or ty
 - Complex changes start with blocking decisions and measurable goals and end with a risk handoff. Only propose a recipe if checks are missing. Challenge critical findings for login, permissions, payments and migrations; self-review is not independent review.
 - Stop on success. Use evidence to decide whether failures need grouping or flakiness analysis. Repeated corrections produce proposals only. Routing cannot approve recipes, execute Repair Cases, schedule tasks or push changes.
 
+### Automatic dispatch
+
+In tool-enabled Codex or Claude Code, `00bot-bot auto` uses the installed `00bot auto` for multi-area or high-risk work. It also works directly in a terminal:
+
+```bash
+00bot auto --goal "Build the search UI, API and tests" --json
+# Only in a clean, trusted Git root with approval for model calls, checks and local candidate commits
+00bot auto --goal "Build the search UI, API and tests" --execute --runner codex \
+  --verify "pnpm test" --jobs 2 --max-tokens 50000 --json
+```
+
+The first command estimates scope from the goal alone, without project inspection or model calls. By contrast, `factory --plan-only` calls a planner. With `dispatch.mode` set to `host`, make the change in the current session, not through this command. `--execute` cannot override `host`, `read-only` or `specialist`. Say “single agent” to opt out of delegation.
+
+`factory` recommends at most one concurrent builder for single-area high-risk work and usually 2–4 for multi-area work. Here `--jobs 2` lowers the estimate of three to two. Planning, checks and independent read-only review are separate stages outside this ceiling. Only dependency-ready tasks with disjoint declared write paths run together. Undeclared ownership runs alone. See `iterations[].batches` and `usageByStage` for batch assignments and actual calls.
+
+`--execute` requires `--runner codex` or `--runner claude`, trusted `--verify` commands and `--max-tokens` (Claude also accepts `--budget-usd`). The token limit relies on reported usage: in-flight calls can exceed it. Missing usage or an exhausted limit stops further calls. Verification runs with local privileges. Preserve existing checks; add tests in new files. Successful changes stay on a local candidate branch without automatic merge, push or release.
+
+Existing `factory` and `autopilot` commands need no migration. Update both the CLI and `00bot-bot` to use the new entry; initialization does not overwrite installed skills. Live bot and MCP routing alone never start delegated runs.
+
 `00bot skills context --task "Use 00bot to implement login" --json` and MCP `00bot_skill_context` only preview the workflow. Inspect `selected.workflow`, `text` and `estimatedTokens`. Runtime `auto` extracts relevant steps from [one guide](../skills/00bot-bot/references/auto.md) for existing calls. Factory supports `--no-route-skills`; Autopilot Repair Cases bypass this workflow. For unbranded project goals a live bot needs `00bot-bot`, `00bot-audit` and `00bot-gate`; undeclared specialist steps are excluded. Characters divided by four is an estimate, not billing. Host skill reads, test output and retries cost extra.
 
 ## Focused and diff reviews

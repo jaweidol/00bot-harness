@@ -8,6 +8,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "runtime"))
@@ -45,6 +46,8 @@ if args == ["login", "status"]:
 state = Path(os.environ["STUB_STATE"])
 state.mkdir(parents=True, exist_ok=True)
 replan = os.environ["STUB_MODE"] == "replan"
+dispatch = os.environ["STUB_MODE"] == "dispatch"
+assert os.environ["ZEROBOT_WORKER"] == "1"
 prompt = args[-1]
 stage = prompt.splitlines()[0].removeprefix("00bot factory ")
 if stage == "builder":
@@ -73,6 +76,10 @@ if stage == "planner":
             task("frontend", "frontend", "Render the total"),
             task("wire", "integration", "Connect the modules", ["api", "frontend"]),
         ]
+        if dispatch:
+            assert "At most 2 builders" in prompt and "ownedPaths" in prompt
+            for entry, filename in zip(tasks, ["api.js", "frontend.js", "checkout.js"]):
+                entry["ownedPaths"] = [filename]
     result = {"requirements": ["Display the computed total"], "architecture": "CommonJS modules", "tasks": tasks}
 elif stage == "reviewer":
     assert Path("checkout.js").is_file()
@@ -82,7 +89,7 @@ elif stage == "reviewer":
     result = {"approved": approved, "findings": [] if approved else [finding]}
 else:
     identifier = stage.removeprefix("builder ")
-    if replan and identifier in ("api", "frontend"):
+    if (replan or dispatch) and identifier in ("api", "frontend"):
         peer = "frontend" if identifier == "api" else "api"
         (state / identifier).touch()
         deadline = time.monotonic() + 5
@@ -144,6 +151,63 @@ class FactoryCliTests(AutopilotTestBase):
         self.assertEqual(self.snapshot(), before)
         self.assertCountEqual(self.branches(), ["main", *branches])
         self.assertEqual(len(git(self.repo, "worktree", "list").splitlines()), 1)
+
+    def auto(self, *args, tokens=60, code=0, goal="开发前后端结算和测试"):
+        return self.cli("auto", "--goal", goal, "--execute", "--verify", "node --test test.js",
+                        "--max-tokens", str(tokens), "--json", *args, code=code)
+
+    def test_auto_dispatch_honors_ceiling_dependencies_and_independent_review(self):
+        os.environ["STUB_MODE"] = "dispatch"
+        before = self.snapshot()
+        result = self.auto("--jobs", "2")
+        self.assertEqual(result["outcome"], "converged", result)
+        self.assertEqual(result["dispatch"]["jobs"], 2)
+        self.assertEqual(result["routing"]["skills"]["workflow"]["dispatch"], result["dispatch"])
+        self.assertTrue(result["iterations"][0]["approved"])
+        self.assertEqual(result["iterations"][0]["batches"], [["api", "frontend"], ["wire"]])
+        calls = self.stub_calls()
+        self.assertEqual([calls[0]["stage"], calls[-1]["stage"]], ["planner", "reviewer"])
+        self.assertEqual(result["usage"]["totalTokens"], 60)
+        self.assertEqual(self.record(result)["dispatch"], result["dispatch"])
+        self.assert_checkout_preserved(before, result["branch"])
+
+    def test_auto_unknown_ownership_runs_alone_and_exact_cap_blocks_reviewer(self):
+        before = self.snapshot()
+        result = self.auto(tokens=48, code=1)
+        self.assertEqual(result["outcome"], "limit")
+        self.assertEqual(result["iterations"][0]["batches"], [["api"], ["frontend"], ["wire"]])
+        self.assertEqual([entry["stage"] for entry in self.stub_calls()],
+                         ["planner", "builder api", "builder frontend", "builder wire"])
+        self.assertNotIn("candidateCommit", result)
+        self.assert_checkout_preserved(before)
+
+    def test_high_risk_exact_cap_after_planning_does_not_launch_builders(self):
+        before = self.snapshot()
+        result = self.auto(tokens=12, code=1, goal="Implement login")
+        self.assertEqual(result["outcome"], "limit")
+        self.assertEqual(result["dispatch"]["jobs"], 1)
+        self.assertEqual([entry["stage"] for entry in self.stub_calls()], ["planner"])
+        self.assertEqual(result["iterations"][0]["batches"], [])
+        self.assert_checkout_preserved(before)
+
+    def test_auto_refuses_nested_runs_dirty_trees_and_unbounded_spend_before_planning(self):
+        before = self.snapshot()
+        with patch.dict(os.environ, ZEROBOT_WORKER="1"):
+            self.assertIn("nested", self.auto(code=2)["reason"])
+        self.assertIn("--max-tokens", self.auto(tokens=0, code=2)["reason"])
+        self.assertIn("--budget-usd", self.auto("--budget-usd", "1", code=2)["reason"])
+        self.assert_checkout_preserved(before)
+        (self.repo / "notes.txt").write_text("pending draft", encoding="utf-8")
+        before = self.snapshot()
+        self.assertIn("clean", self.auto(code=2)["reason"])
+        self.assertEqual((self.repo / "notes.txt").read_text(), "pending draft")
+        self.assert_checkout_preserved(before)
+        (self.repo / ".00bot").mkdir()
+        (self.repo / ".00bot" / "STOP").touch()
+        before = self.snapshot()
+        self.assertEqual(self.auto(code=1)["outcome"], "stopped")
+        self.assertEqual(self.stub_calls(), [])
+        self.assert_checkout_preserved(before)
 
     def test_parallel_build_replans_from_verification_and_review(self):
         os.environ["STUB_MODE"] = "replan"

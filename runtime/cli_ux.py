@@ -762,6 +762,36 @@ def _render_audit(data: Dict[str, Any]) -> List[str]:
 RENDERERS["audit"] = _render_audit
 
 
+def _dispatch_line(dispatch: Dict[str, Any]) -> str:
+    review = " + independent review" if dispatch["independentReview"] else ""
+    return f"{dispatch['mode']} ({dispatch['reason']})  max parallel builders: {dispatch['jobs']}{review}"
+
+
+def _render_auto(data: Dict[str, Any]) -> List[str]:
+    lines = [bold(f"00bot auto: {data['outcome']}")]
+    dispatch = data.get("dispatch")
+    if dispatch:
+        lines.append(_dispatch_line(dispatch))
+    if data.get("skillId"):
+        lines.append(f"{data['skillId']}/{data['routeId'] or 'menu'}  {data.get('level') or ''}".rstrip())
+    if data.get("reason"):
+        lines.append(data["reason"])
+    if data["outcome"] == "preview":
+        lines.append("Preview only. No model calls or edits.")
+        if dispatch["mode"] == "factory":
+            lines.append("With approval: --execute --runner codex|claude --verify COMMAND --max-tokens N")
+        elif dispatch["mode"] == "host":
+            lines.append("Keep the change in the current session. No delegated run needed.")
+    for iteration in data.get("iterations", []):
+        batches = " → ".join(" + ".join(batch) for batch in iteration["batches"])
+        lines.append(f"{iteration['status']}: {batches or 'no builders'}")
+    if data.get("record"):
+        lines.append(f"Tokens: {data['usage']['totalTokens']}  Record: {data['record']}")
+    if data.get("candidateCommit"):
+        lines.append(f"Local candidate: {data['branch']}  {data['candidateCommit']}")
+    return lines
+
+
 def _render_skills(data: Dict[str, Any]) -> List[str]:
     if "skills" in data and "contentLoaded" in data:
         lines = [
@@ -791,6 +821,8 @@ def _render_skills(data: Dict[str, Any]) -> List[str]:
         if selected.get("workflow"):
             workflow = selected["workflow"]
             lines.append(f"  {workflow['level']}: {' → '.join(workflow['steps'])}")
+            if workflow.get("dispatch"):
+                lines.append(f"  {_dispatch_line(workflow['dispatch'])}")
     candidates = routing.get("candidates", [])
     if candidates and decision != "selected":
         lines.append(f"  candidates: {', '.join(item.get('skillId', '?') + '/' + (item.get('routeId') or 'menu') for item in candidates)}")
@@ -809,6 +841,7 @@ def _render_skills(data: Dict[str, Any]) -> List[str]:
 
 
 RENDERERS["skills"] = _render_skills
+RENDERERS["auto"] = _render_auto
 
 
 def render(cmd: str, data: Dict[str, Any]) -> str:

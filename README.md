@@ -51,11 +51,12 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 
 Use `/00bot-audit focus src/orders` to limit a review to a module and its direct dependencies, or `/00bot-audit diff review uncommitted changes` to recheck a change against its baseline. These are [read-only review scopes](docs/codex-skills.md#focused-and-diff-reviews), not release gates. `/00bot-copy review public product pricing` loads guidance for the publication channel.
 
-In chat say **“Use 00bot to implement login”** or explicitly invoke `$00bot-bot auto fix pagination`. The [automatic workflow](docs/codex-skills.md#automatic-workflow) selects steps by risk without starting extra model calls or reviewers. For investigation alone, `/00bot-audit bugs` stays read-only.
+In chat say **“Use 00bot to implement login”** or explicitly invoke `$00bot-bot auto fix pagination`. The [automatic workflow](docs/codex-skills.md#automatic-workflow) keeps ordinary edits in your session and recommends Factory for multi-area or high-risk changes. Dispatch requires explicit permission, verification and a budget. For investigation alone, `/00bot-audit bugs` stays read-only.
 
 The runtime selects at most one primary route, prioritizing explicit specialist modes. Standalone routing previews still load no Skill bodies for ordinary coding requests without a 00bot invocation or strong intent. Factory, regular Autopilot runs and suitably configured live bots can recognize project goals directly. Previews show guidance, not execution.
 
 ```bash
+00bot auto --goal "Build the search UI, API and tests" --json  # offline preview
 00bot skills catalog --json
 00bot skills context --task "Use 00bot to implement login"
 00bot skills route --task "audit SQL indexes and migration risk" --json

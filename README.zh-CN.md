@@ -51,11 +51,12 @@ bash install.sh
 
 用 `/00bot-audit focus src/orders` 只看指定模块和直接影响链，或用 `/00bot-audit diff 复核未提交改动` 检查原问题与新回归。两者是[只读审查范围](docs/codex-skills.zh-CN.md#聚焦体检与-diff-复核)，不是发版门禁。`/00bot-copy review 公开产品定价页` 会按读者和渠道加载适用预设。
 
-聊天直接说 **“使用 00bot 开发一个登录功能”**，或用 `$00bot-bot auto 修复分页问题` 明确指定。[自动编排](docs/codex-skills.zh-CN.md#自动编排)按风险选择必要步骤，不默认启动额外模型或审查者。只想找问题，用 `/00bot-audit bugs`，不会转成修复。
+聊天直接说 **“使用 00bot 开发一个登录功能”**，或用 `$00bot-bot auto 修复分页问题` 明确指定。[自动编排](docs/codex-skills.zh-CN.md#自动编排)让普通改动留在当前会话，多模块或高风险改动先建议 Factory 分工。有明确授权、验证命令和预算才执行。只想找问题，用 `/00bot-audit bugs`，不会转成修复。
 
 运行时最多选择一个主流程，显式专项优先。独立路由预览中，未点名 00bot、没有强意图的普通开发请求仍加载 0 份正文。Factory、Autopilot 普通开发任务和配置相应技能的实时 Bot 可直接识别开发目标。预览只显示指引，不执行任务。
 
 ```bash
+00bot auto --goal "开发前后端搜索功能并补测试" --json  # 只预览，不调用模型
 00bot skills catalog --json
 00bot skills context --task "使用 00bot 开发一个登录功能"
 00bot skills route --task "审计 SQL 索引与迁移风险" --json

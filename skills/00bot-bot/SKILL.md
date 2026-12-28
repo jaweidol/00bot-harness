@@ -1,7 +1,8 @@
 ---
 name: 00bot-bot
 description: >-
-  Coordinate project changes when the user asks to use 00bot (使用 00bot 开发功能、修复问题、自动编排)
+  Coordinate project changes and bounded Factory delegation when the user asks to use 00bot
+  (使用 00bot 开发功能、修复问题、自动编排、多 Agent 协作)
   or invokes 00bot-bot auto. Prefer explicitly named specialist skills. Also design and probe
   single-purpose bots, audit routine and transcript health, plan maintenance, configure the
   local webhook UI or apply poteto-mode (巡检单职责 Bot、定期维护、定时唤醒浪费、对话摩擦).
@@ -15,7 +16,8 @@ Default for “使用 00bot 开发一个登录功能”. Honor explicit modes, c
 
 - Tiny text/style fix: edit and check the direct effect. Stop.
 - Ordinary change: implement, trace affected callers and a counterexample (`00bot-audit bugs`), verify behavior and regressions (`00bot-gate verify`), report gaps. Stop on success or stalled progress.
-- Cross-module, login, permissions, money, migration or production risk, missing checks or recurring failures: use [auto](references/auto.md). Load specialist detail only where needed, never the entire suite.
+- Multi-module, frontend plus API, login, permissions, money, migrations or production risk: follow [auto](references/auto.md) before editing. Preview `00bot auto --goal … --json` once; only launch Factory within explicit delegation and budget limits. Workers never delegate.
+- Missing checks or recurring failures: consult the same guide. Load specialist detail only where needed.
 
 ## Fleet modes — read only the matching guide
 

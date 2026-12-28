@@ -40,17 +40,38 @@ PROJECT_REQUEST = re.compile(
     r"^(?:请你?|please\s+)?\s*(?:帮我\s*)?(?:使用|用|调用|use\s+)?\s*[/@$]?00bot(?![a-z0-9_-])"
 )
 PROJECT_READ_ONLY = re.compile(
-    r"如何|怎么|能否|是否|解释|评估|只看|仅看|只给|先看|先别|先不|只审|只查|方案|计划|规划|建议|吗$|[?？]|"
-    r"(?:不要|禁止|不许|无需|别|不)(?:再|直接|实际)?(?!改动?其他)(?:改|动|写|做|开发|实现|修|修改|重构|编辑|创建|删除|执行|新增|添加)|"
+    r"如何|怎么|能否|是否|为什么|解释|评估|只看|仅看|只给|先看|先别|先不|只审|只查|方案|计划|规划|建议|吗$|[?？]|"
     r"\b(?:how|why|what|explain|analy[sz]e|plan|review only|without (?:editing|changing)|no changes?)\b|"
-    r"\b(?:do not|don't|never)\s+(?!push\b|commit\b|deploy\b)"
+    r"\b(?:do not|don't|never)\s+(?!push\b|commit\b|deploy\b|delegate\b)"
 )
 INSPECTION = re.compile(r"检查|审查|审计|复核|查看|排查|分析|找\s*bug|\b(?:check|inspect|review|audit|find bugs)\b")
 PROJECT_EDIT = re.compile(
-    IMPLEMENTATION.pattern + r"|修好|修一下|修这|改一下|改个|更正|改正|更新|增加|补充|加一个|优化|写个|写一个|"
-    r"完成.{0,20}功能|处理这个需求|\b(?:correct|update|optimize)\b"
+    IMPLEMENTATION.pattern + r"|修好|修正|修一下|修这|改一下|改个|更正|改正|调整|更新|增加|补充|加一个|优化|写个|写一个|"
+    r"完成.{0,20}功能|处理这个需求|做个|做一个|搭建|构建|\b(?:correct|update|optimize)\b"
+)
+NEGATED_EDIT = re.compile(
+    r"(?:不要|禁止|不许|不用|无需|不需要|不允许|不想|别|勿|不)\s*(?:再|直接|实际|继续|自动)?\s*"
+    r"(?!改动?其他)(?:改|动|写|做|修|执行|" + PROJECT_EDIT.pattern + r")"
 )
 SMALL_EDIT = re.compile(r"错别字|拼写|标点|文案|按钮颜色|样式微调|\b(?:typos?|spelling|punctuation|button colou?r)\b")
+UI_LABEL = re.compile(r"(?:登录|支付|退款|权限)(?:页(?:面)?|按钮)|\b(?:login|payment|refund) (?:page|button)\b")
+HOST_ONLY = re.compile(
+    r"(?:单|仅主|只用主|只用一个)\s*(?:agent|智能体)|(?:不要|禁止|不用|不允许|不需要|无需|别|不)\s*"
+    r"(?:使用|开启|启动|启用|开|调用|派|用)?\s*(?:并行|委派|分派|调度|(?:多|子)\s*(?:agent|智能体)|factory|工厂|提交|建分支)|"
+    r"\b(?:single[ -]agent|(?:no|without) (?:delegation|parallelism|sub[ -]?agents?|commits?|branches|factory)|"
+    r"(?:do not|don't|never) (?:delegate|commit))\b"
+)
+MULTI_SCOPE = re.compile(
+    r"前后端|全栈|全端|(?:跨|多)(?:模块|模組|服务|服務)|并行开发|"
+    r"\b(?:(?:cross|multi)[ -]?(?:modules?|services?)|full[ -]?stack|front[ -]?and[ -]?back[ -]?end)\b"
+)
+WORK_AREAS = (
+    re.compile(r"前端|页面|界面|\b(?:front[ -]?end|ui|web client)\b"),
+    re.compile(r"后端|服务端|接口|(?<![a-z0-9])apis?(?![a-z0-9])|\b(?:back[ -]?end|server)\b"),
+    re.compile(r"数据库|数据表|持久化|\b(?:database|storage|persistence)\b"),
+    re.compile(r"移动端|小程序|\b(?:mobile|android|ios)\b"),
+)
+MAX_AUTO_JOBS = 4
 AMBIGUITY_MARGIN = 1.0
 _CATALOG_CACHE: dict[Path, tuple[tuple[Path, ...], tuple[tuple[str, int, int], ...], dict]] = {}
 
@@ -239,19 +260,55 @@ def _compact_route(
 
 def _project_change(text: str) -> bool:
     action = PROJECT_EDIT.search(text)
-    if not action or REVIEW_ONLY.search(text) or PROJECT_READ_ONLY.search(text):
+    if not action or REVIEW_ONLY.search(text) or PROJECT_READ_ONLY.search(text) or NEGATED_EDIT.search(text):
         return False
     prefix = text[:action.start()].rstrip()
+    if action.group() == "code" and prefix and not re.search(r"(?:00bot|auto|please|to)$", prefix):
+        return False
     return not INSPECTION.search(prefix) or prefix.endswith(("并", "然后", "并且", " and"))
+
+
+def _project_width(text: str) -> int:
+    width = sum(bool(area.search(text)) for area in WORK_AREAS)
+    if MULTI_SCOPE.search(text):
+        width = max(width, 2)
+    modules = re.search(
+        r"(?:系统|模块|服务|\b(?:system|modules|services)\b)\s*,?\s*(?:包含|包括|including|with|:)\s*([^。;\n]+)", text,
+    )
+    if modules:
+        names = {name.strip() for name in re.split(r"[,、]", modules.group(1)) if name.strip()}
+        width = max(width, len(names))
+    if width >= 2 and re.search(r"测试|\btests?\b", text):
+        width += 1
+    return min(width, MAX_AUTO_JOBS)
+
+
+def _dispatch(text: str, level: str, width: int) -> dict:
+    if level == "read-only":
+        mode, jobs, reason = "read-only", 0, "no-change"
+    elif HOST_ONLY.search(text):
+        mode, jobs, reason = "host", 0, "host-only"
+    elif width >= 2:
+        mode, jobs, reason = "factory", width, "multi-scope"
+    elif level == "high-risk":
+        mode, jobs, reason = "factory", 1, "independent-review"
+    else:
+        mode, jobs, reason = "host", 0, "single-scope"
+    return {"mode": mode, "jobs": jobs, "independentReview": mode == "factory", "reason": reason}
 
 
 def _project_workflow(text: str, change: bool, allowed: Optional[set[str]]) -> dict:
     if not change:
-        return {"level": "read-only", "steps": ["read-only"]}
-    risky = RISK.search(text) or re.search(r"生产环境|线上数据|生产发布|\bproduction\b", text)
-    complex_work = risky or COMPLEXITY.search(text) or len(text) >= 500
-    if not complex_work and SMALL_EDIT.search(text):
-        return {"level": "quick", "steps": ["quick"]}
+        return {"level": "read-only", "steps": ["read-only"], "dispatch": _dispatch(text, "read-only", 0)}
+    small = SMALL_EDIT.search(text)
+    scope = text
+    if small and not re.search(r"[,;、。\n]|和|并|以及|\band\b", text):
+        scope = UI_LABEL.sub("", text)
+    risky = RISK.search(scope) or re.search(r"生产环境|线上数据|生产发布|\bproduction\b", scope)
+    width = _project_width(text)
+    complex_work = risky or width >= 2 or COMPLEXITY.search(text) or len(text) >= 500
+    if not complex_work and small:
+        return {"level": "quick", "steps": ["quick"], "dispatch": _dispatch(text, "quick", 0)}
     steps = ["00bot-spec interview", "00bot-spec goal"] if complex_work else []
     if complex_work or re.search(r"没有测试|缺少验证|无测试|\bno (?:tests|checks)\b", text):
         steps.append("00bot-gate bootstrap")
@@ -262,7 +319,8 @@ def _project_workflow(text: str, change: bool, allowed: Optional[set[str]]) -> d
         steps.append("00bot-gate learn")
     if allowed is not None:
         steps = [step for step in steps if step == "implement" or step.split()[0] in allowed]
-    return {"level": "high-risk" if risky else "complex" if complex_work else "standard", "steps": steps}
+    level = "high-risk" if risky else "complex" if complex_work else "standard"
+    return {"level": level, "steps": steps, "dispatch": _dispatch(text, level, width)}
 
 
 def _workflow_excerpt(content: str, workflow: dict) -> str:

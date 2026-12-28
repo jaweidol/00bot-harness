@@ -115,6 +115,48 @@ class EvidenceWorkflowTests(unittest.TestCase):
         self.assertNotIn("00bot-spec", limited["text"])
         self.assertIn("00bot-gate verify", limited["text"])
 
+    def test_auto_preview_and_skill_agree_without_model_or_workspace_access(self):
+        for goal, mode, jobs in (
+            ("修改登录页的错别字", "host", 0), ("修正按钮颜色错别字", "host", 0), ("调整按钮颜色", "host", 0),
+            ("修复 API 并添加测试", "host", 0),
+            ("重构内部缓存算法", "host", 0), ("开发登录功能", "factory", 1),
+            ("跨模块重构搜索", "factory", 2), ("开发前后端结算功能和测试", "factory", 3),
+            ("开发商城系统，包含商品、购物车、订单、支付、发货", "factory", 4),
+            ("Implement UI and backend with database and tests", "factory", 4),
+            ("开发前后端支付功能，不要开子 Agent", "host", 0),
+            ("Fix login, no delegation", "host", 0), ("Fix login but do not commit", "host", 0),
+        ):
+            with self.subTest(goal=goal):
+                task = "$00bot-bot auto " + goal
+                dispatch = skill_router.route(task)["selected"]["workflow"]["dispatch"]
+                self.assertEqual((dispatch["mode"], dispatch["jobs"]), (mode, jobs))
+                self.assertEqual(dispatch["independentReview"], mode == "factory")
+                report = self.cli("auto", "--goal", goal, "--workspace", "not-a-checkout")
+                self.assertEqual(report["outcome"], "preview")
+                self.assertEqual(report["dispatch"], dispatch)
+                self.assertNotIn(goal, json.dumps(report, ensure_ascii=False))
+        for limit, expected in ((1, 1), (8, 2)):
+            report = self.cli("auto", "--goal", "开发前后端搜索", "--jobs", str(limit))
+            self.assertEqual(report["dispatch"]["jobs"], expected)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_auto_execute_is_not_a_general_permission_to_run(self):
+        for goal in ("如何实现登录？", "只读分析迁移", "审查支付修改", "show login code", "修改按钮颜色",
+                     "不再优化支付", "不需要优化登录", "无需 修正登录逻辑", "禁止自动调整前后端接口",
+                     "修复后端 API", "修改权限，不要多 agent", "/00bot-audit bugs 检查登录修复", "/00bot-gate repair"):
+            with self.subTest(goal=goal):
+                result = self.cli("auto", "--goal", goal, "--execute", "--verify", "false", "--runner", "codex",
+                                  "--max-tokens", "100", code=2)
+                self.assertEqual(result["outcome"], "refused")
+                self.assertEqual(result["dispatch"]["jobs"], 0)
+        for flags, missing in (([], "--runner"), (["--runner", "codex"], "--verify"),
+                               (["--runner", "claude", "--verify", "false"], "--max-tokens"),
+                               (["--jobs", "0"], "--jobs")):
+            result = self.cli("auto", "--goal", "开发登录功能", "--execute", *flags, code=2)
+            self.assertEqual(result["outcome"], "refused")
+            self.assertIn(missing, result["reason"])
+        self.assertEqual(list(self.root.iterdir()), [])
+
     def test_content_bound_counter_review_keeps_unseen_rows_and_rejects_stale_evidence(self):
         path = self.root / "demo.py"
         path.write_text("from pathlib import Path\nPath('executed').touch()\nassert (False, 'one')\nassert (False, 'two')\n")

@@ -50,6 +50,39 @@ class FactoryTests(AutopilotTestBase):
         (worktree / "fixed.txt").write_text("ok\n")
         return turn()
 
+    def test_auto_claude_spend_limit_and_high_risk_review_reuse_one_route(self):
+        replies = [{**turn(reply), "cost_usd": 0.1} for reply in (plan("write"), APPROVED)]
+
+        def build(worktree, **kwargs):
+            return {**self.write_marker(worktree), "cost_usd": 0.1}
+
+        with patch.object(agent_runners, "run_observer", side_effect=replies) as observer, \
+                patch.object(agent_runners, "run_round", side_effect=build) as builder, \
+                patch.object(factory.skill_router, "route", wraps=factory.skill_router.route) as route:
+            result = factory.run_auto("Implement login", self.repo, execute=True, runner="claude",
+                                      verify=["python3 check.py"], budget_usd=0.3)
+        self.assertEqual(result["outcome"], "converged", result)
+        route.assert_called_once()
+        self.assertEqual(result["dispatch"]["jobs"], 1)
+        self.assertEqual(result["costUsd"], 0.3)
+        self.assertEqual(builder.call_args.kwargs["budget_usd"], 0.2)
+        self.assertEqual([call.kwargs["budget_usd"] for call in observer.call_args_list], [0.3, 0.1])
+        self.assertTrue(result["iterations"][0]["approved"])
+
+    def test_auto_rejects_changes_to_approved_verification_before_review(self):
+        def rewrite_check(worktree, **kwargs):
+            (worktree / "check.py").write_text("pass\n")
+            return {**turn(), "cost_usd": 0.1}
+
+        with patch.object(agent_runners, "run_observer", return_value={**turn(plan("write")), "cost_usd": 0.1}) as observer, \
+                patch.object(agent_runners, "run_round", side_effect=rewrite_check):
+            result = factory.run_auto("Implement login", self.repo, execute=True, runner="claude", max_rounds=1,
+                                      verify=["python3 check.py"], budget_usd=1)
+        self.assertEqual(result["outcome"], "failed", result)
+        self.assertIn("Restore existing verification", result["reason"])
+        observer.assert_called_once()
+        self.assertEqual(self.branches(), ["main"])
+
     def test_planner_usage_limit_is_distinct_from_other_failures(self):
         failure = {**turn(), "exit_code": 1, "summary": "private details"}
         result = self.run_goal([{**failure, "usage_limit": True}], plan_only=True)
