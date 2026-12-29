@@ -118,6 +118,12 @@
         "小程序界面体检",
         "App 界面体检",
         "跨平台界面体检",
+        "跨平台功能测试",
+        "跨平台测试",
+        "跨平台性能",
+        "网页性能",
+        "性能分析",
+        "性能测试",
         "检查移动端适配",
         "检查页面移动端适配",
         "database audit",
@@ -235,7 +241,8 @@
           "triggers": [
             "visual hierarchy", "responsive layout", "style coupling", "视觉层级", "响应式",
             "前端体检", "页面体检", "移动端适配", "布局溢出", "按钮遮挡",
-            "小程序界面体检", "App 界面体检", "跨平台界面体检", "控件复用", "跨页交互"
+            "小程序界面体检", "App 界面体检", "跨平台界面体检", "跨平台功能测试", "跨平台测试",
+            "网页性能", "web performance", "页面加载", "控件复用", "跨页交互"
           ],
           "references": ["skills/00bot-audit/references/frontend-ui-audit.md"],
           "mode": "read-only",
@@ -261,8 +268,8 @@
         },
         {
           "id": "perf",
-          "aliases": ["perf", "performance", "latency", "性能", "延迟"],
-          "triggers": ["hot path", "event loop", "memory pressure", "token efficiency", "热路径", "内存压力", "多级缓存", "缓存收益"],
+          "aliases": ["perf", "performance", "latency", "性能", "延迟", "网页性能", "性能分析", "跨平台性能"],
+          "triggers": ["hot path", "event loop", "memory pressure", "token efficiency", "web performance", "page performance", "cross-platform performance", "热路径", "内存压力", "网页性能", "性能分析", "性能测试", "跨平台性能", "多级缓存", "缓存收益"],
           "references": ["skills/00bot-audit/references/app-performance.md"],
           "mode": "read-only",
           "priority": 80
@@ -278,7 +285,7 @@
         {
           "id": "test",
           "aliases": ["test", "tests", "ci", "gates", "测试", "门禁"],
-          "triggers": ["test suite audit", "coverage gap", "incremental checks", "测试缺口", "增量门禁", "轻装测试", "契约矩阵", "测试瘦身", "影子检查"],
+          "triggers": ["test suite audit", "coverage gap", "incremental checks", "cross-platform testing", "测试缺口", "增量门禁", "跨平台功能测试", "跨平台测试", "轻装测试", "契约矩阵", "测试瘦身", "影子检查"],
           "references": ["skills/00bot-audit/references/test-and-gates.md"],
           "mode": "read-only",
           "priority": 90
@@ -548,7 +555,16 @@
         "故障排查",
         "接口报错",
         "录屏分析",
-        "真机验证"
+        "真机验证",
+        "跨平台测试",
+        "功能测试",
+        "网页测试",
+        "小程序测试",
+        "App 测试",
+        "Web",
+        "小程序",
+        "Android",
+        "iOS"
       ],
       "routes": [
         {
@@ -572,8 +588,8 @@
         },
         {
           "id": "device",
-          "aliases": ["device", "android", "ios", "真机", "安卓"],
-          "triggers": ["appium", "xcuitest", "mobile mcp", "physical device", "物理设备"],
+          "aliases": ["device", "android", "ios", "真机", "安卓", "跨平台"],
+          "triggers": ["appium", "xcuitest", "mobile mcp", "physical device", "cross-platform testing", "cross-platform functional testing", "跨平台功能测试", "功能测试", "跨平台测试", "网页测试", "小程序测试", "App 测试", "物理设备"],
           "references": [
             "skills/00bot-diagnose/references/android-mobile-mcp.md",
             "skills/00bot-diagnose/references/ios-appium-xcuitest.md"
@@ -593,7 +609,7 @@
             ]
           },
           "mode": "authorized-external",
-          "priority": 80
+          "priority": 95
         }
       ]
     },
@@ -710,6 +726,13 @@
       "entry": "skills/00bot-spec/SKILL.md",
       "intent": [
         "openspec",
+        "需求分析",
+        "需求评审",
+        "产品设计",
+        "交互设计",
+        "技术方案",
+        "requirements analysis",
+        "design review",
         "需求盲区",
         "需求采访",
         "requirements interview",
@@ -726,8 +749,8 @@
       "routes": [
         {
           "id": "interview",
-          "aliases": ["interview", "需求盲区", "需求采访"],
-          "triggers": ["requirements interview", "decision gaps", "开工前提问"],
+          "aliases": ["interview", "需求盲区", "需求采访", "需求分析", "需求评审"],
+          "triggers": ["requirements interview", "requirements analysis", "requirements review", "decision gaps", "需求分析", "需求评审", "开工前提问"],
           "references": ["skills/00bot-spec/references/interview.md"],
           "mode": "read-only",
           "priority": 90
@@ -758,8 +781,8 @@
         },
         {
           "id": "propose",
-          "aliases": ["propose", "proposal", "提案"],
-          "triggers": ["proposal.md", "tasks.md", "change design", "变更设计"],
+          "aliases": ["propose", "proposal", "提案", "产品设计", "交互设计", "技术方案"],
+          "triggers": ["proposal.md", "tasks.md", "change design", "product design", "interaction design", "technical design", "design review", "产品设计", "交互设计", "技术方案", "设计评审", "变更设计"],
           "references": ["skills/00bot-spec/references/openspec-phases.md"],
           "mode": "doc-write",
           "priority": 90

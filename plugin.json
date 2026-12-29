@@ -2,8 +2,11 @@
   "name": "00bot-harness",
   "displayName": "00bot Harness (Meta-Bot, Audit & FactGate Suite)",
   "version": "1.0.0",
-  "description": "Self-contained 00bot meta-bot harness with one 00bot main entry and 6 unified specialist skills: bot design & 4-probe verification, proactive bug discovery and code/SQL/governance audits, copy compliance & prose-tone checks, runtime diagnosis, OpenSpec, and FactGate evidence gates.",
+  "description": "Self-contained 00bot meta-bot harness with one Chinese-first 00bot main entry covering requirements review, product and technical design, implementation, cross-platform functional and performance testing, acceptance and release through 6 unified specialist skills.",
   "suggestedPrompts": [
+    "使用 $00bot 做需求分析评审并定义成功指标",
+    "使用 $00bot 设计 Web、小程序、Android、iOS 的方案并安排测试",
+    "使用 $00bot 分析跨平台网页性能并准备回归证据",
     "使用 $00bot 主动找当前项目的 Bug，并说明证据",
     "使用 $00bot 检查图片里的多余手和头身比例",
     "使用 $00bot 验证当前交付是否具备 FactGate 证据"

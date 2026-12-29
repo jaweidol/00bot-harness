@@ -8,12 +8,26 @@
 2. **任务类型其次**：审计、开发、诊断、验收、规范、文案六类只选一个主模块。
 3. **安全边界最后**：问答、计划、审查和找 Bug 保持只读；只有明确的修改授权才允许实现，并且仍需验证。
 
+## 生命周期路由
+
+| 用户目标 | 先选模块 | 后续衔接 |
+| --- | --- | --- |
+| 需求分析、需求评审、澄清范围 | `00bot-spec interview/goal` | 再用 `00bot-audit code` 复核约束和调用链 |
+| 产品、交互、视觉或技术设计 | `00bot-spec explore/propose` | 用 `00bot-audit design-docs/ui` 检查设计规范和跨端界面 |
+| Web、小程序、Android、iOS 功能测试 | `00bot-audit ui` + `00bot-diagnose request/video/device` | 用 `00bot-gate verify` 固化验证证据 |
+| 跨平台网页/应用性能 | `00bot-audit ui/perf` | 用 `00bot-gate verify` 做性能回归和验收 |
+| 从需求一路做到发布 | 依次调用上述阶段 | 最后进入 `00bot-gate acceptance/release` |
+
 ## 常用例子
 
 | 用户说法 | 主模块/子模式 |
 | --- | --- |
 | `主动找当前项目的 bug`、`找多余的手和头身比例` | `00bot-audit bugs` / `anatomy` |
+| `需求分析评审`、`澄清需求和成功指标` | `00bot-spec interview` / `goal` |
+| `设计页面和技术方案`、`做跨端设计评审` | `00bot-spec propose` / `00bot-audit ui` |
 | `开发登录功能`、`修复分页并补测试` | `00bot-bot auto` |
+| `测试 Web、小程序、Android、iOS 功能` | `00bot-diagnose device` / `00bot-gate verify` |
+| `分析跨平台网页性能`、`检查页面加载和请求瀑布` | `00bot-audit ui` / `perf` |
 | `接口为什么 500`、`分析这段录屏` | `00bot-diagnose request` / `video` |
 | `验证修复是否通过`、`检查验收证据` | `00bot-gate verify` / `acceptance` |
 | `如何实现这个需求`、`写 OpenSpec` | `00bot-spec interview` / `propose` |

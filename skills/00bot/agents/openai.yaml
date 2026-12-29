@@ -1,7 +1,7 @@
 interface:
   display_name: "00bot"
-  short_description: "自动识别需求并选择审计、开发、诊断、验收、规范或文案能力"
-  default_prompt: "使用 $00bot 自动判断需求并调用合适的能力，优先用简短中文回答。"
+  short_description: "从需求分析、设计到开发、跨平台测试、性能与验收的统一入口"
+  default_prompt: "使用 $00bot 从需求分析开始，按需推进设计、开发、跨平台测试、性能和验收。"
 
 policy:
   allow_implicit_invocation: true

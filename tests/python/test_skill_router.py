@@ -158,7 +158,11 @@ class SkillRouteTests(unittest.TestCase):
         cases = {
             "$00bot 主动找当前项目的 bug": ("00bot-audit", "bugs"),
             "/00bot 检查图片里的多余手和头身比例": ("00bot-audit", "anatomy"),
+            "$00bot 需求分析评审": ("00bot-spec", "interview"),
+            "$00bot 产品设计和技术方案": ("00bot-spec", "propose"),
             "$00bot 开发一个登录功能": ("00bot-bot", "auto"),
+            "$00bot 跨平台功能测试": ("00bot-diagnose", "device"),
+            "$00bot 跨平台性能分析": ("00bot-audit", "perf"),
             "@00bot 验收修复后的证据": ("00bot-gate", "acceptance"),
             "$00bot 去掉提示词里的 AI 腔": ("00bot-copy", "tone"),
         }
@@ -193,6 +197,9 @@ class SkillRouteTests(unittest.TestCase):
             "微信小程序界面体检": ("00bot-audit", "ui"),
             "iOS App 界面体检": ("00bot-audit", "ui"),
             "跨平台界面体检": ("00bot-audit", "ui"),
+            "跨平台性能分析": ("00bot-audit", "perf"),
+            "跨平台功能测试": ("00bot-diagnose", "device"),
+            "Web、小程序、iOS、Android 功能测试": ("00bot-diagnose", "device"),
             "检查页面移动端适配": ("00bot-audit", "ui"),
             "check responsive layout": ("00bot-audit", "ui"),
             "检查接口报错并定位首个失败边界": ("00bot-diagnose", "request"),

@@ -165,7 +165,9 @@ describe("bundled 00bot-* skills", () => {
     expect(skill).toContain("00bot 统一入口");
     expect(skill).toContain("00bot-audit");
     expect(skill).toContain("未经授权不改文件");
+    expect(skill).toContain("需求分析与评审");
+    expect(skill).toContain("跨平台功能测试");
     expect(sidecar).toContain('display_name: "00bot"');
-    expect(sidecar).toContain("简短中文回答");
+    expect(sidecar).toContain("跨平台测试、性能与验收");
   });
 });
