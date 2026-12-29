@@ -26,9 +26,10 @@ function readSkillResource(file: string): string {
 }
 
 describe("bundled 00bot-* skills", () => {
-  it("ships the consolidated 6-skill unified suite with zero legacy fragmentation", () => {
+  it("ships one 00bot entry plus six specialist skills with zero legacy fragmentation", () => {
     const names = unifiedSkillDirectories();
     expect(names).toEqual([
+      "00bot",
       "00bot-audit",
       "00bot-bot",
       "00bot-copy",
@@ -155,6 +156,16 @@ describe("bundled 00bot-* skills", () => {
 
   it("uses the repository skills tree as the only skill source", () => {
     expect(existsSync(resolve("templates/codex/.agents/skills"))).toBe(false);
-    expect(unifiedSkillDirectories()).toHaveLength(6);
+    expect(unifiedSkillDirectories()).toHaveLength(7);
+  });
+
+  it("documents the short Chinese 00bot main entry", () => {
+    const skill = readSkillResource("00bot/SKILL.md");
+    const sidecar = readSkillResource("00bot/agents/openai.yaml");
+    expect(skill).toContain("00bot 统一入口");
+    expect(skill).toContain("00bot-audit");
+    expect(skill).toContain("未经授权不改文件");
+    expect(sidecar).toContain('display_name: "00bot"');
+    expect(sidecar).toContain("简短中文回答");
   });
 });

@@ -8,7 +8,7 @@
 
 | 文档 / Document | 用途 / Purpose |
 | --- | --- |
-| [根目录中文说明书](../README.zh-CN.md) / [English Guide](../README.md) | 安装、6 大 `/00bot-*` 技能速查、`00bot` CLI 命令与实战工作流（首选入口） |
+| [根目录中文说明书](../README.zh-CN.md) / [English Guide](../README.md) | 安装、`$00bot` 主入口、6 大 `/00bot-*` 专业技能速查、`00bot` CLI 命令与实战工作流（首选入口） |
 | [架构图与深度分析](architecture.zh-CN.md) / [Architecture](architecture.md) | Python 控制面 + TypeScript 证据面双平面架构、信任边界与数据流 |
 | [统一技能目录说明](codex-skills.zh-CN.md) / [Unified Skills](codex-skills.md) | 6 个 `00bot-*` 技能包职责边界与安全约束 |
 | [FactGate 集成说明](factgate.zh-CN.md) / [FactGate](factgate.md) | 5 级不可覆盖交付生命周期与证据契约 |
@@ -18,7 +18,7 @@
 
 ## 2. 给 AI 按需单跳读取的规程字典（位于 [`../skills/`](../skills)，人工无需通读）
 
-- 6 个 `00bot-*` 技能包下的 30 余份 `references/*.md` 是模型执行具体子命令时的专项操作手册（例如只有跑 `/00bot-audit db` 时才会读取 `database-audit.md`），平时不会占用对话上下文。
+- `00bot` 主入口和 6 个 `00bot-*` 技能包下的 30 余份 `references/*.md` 是模型执行具体子命令时的专项操作手册（例如只有跑 `/00bot-audit db` 时才会读取 `database-audit.md`），平时不会占用对话上下文。
 
 ## 3. 机器校验的历史发版档案（供 `00bot gate check` 自动核验）
 

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { initializeProject } from "../src/init.js";
 
 describe("init", () => {
-  it("creates config and optional unified 00bot-* Codex skills", () => {
+  it("creates config and optional 00bot entry plus unified specialist skills", () => {
     const root = mkdtempSync(join(tmpdir(), "factgate-init-"));
     const created = initializeProject(root, true);
     expect(created.every((item) => !item.includes("\\"))).toBe(true);
@@ -21,6 +21,7 @@ describe("init", () => {
         .map((entry) => entry.name)
         .sort(),
     ).toEqual([
+      "00bot",
       "00bot-audit",
       "00bot-bot",
       "00bot-copy",
@@ -28,6 +29,8 @@ describe("init", () => {
       "00bot-gate",
       "00bot-spec",
     ]);
+    expect(created).toContain(".agents/skills/00bot/SKILL.md");
+    expect(created).toContain(".agents/skills/00bot/references/router.md");
     expect(created).toContain(".agents/skills/00bot-audit/scripts/verify_governance.py");
     expect(created).toContain(".agents/skills/00bot-audit/references/bug-hunt.md");
     expect(created).toContain(".agents/skills/00bot-audit/references/mysql-transactions.md");

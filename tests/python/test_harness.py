@@ -644,7 +644,7 @@ class SecurityAndEvidenceTestSuite(IsolatedFleetTestCase):
         finally:
             shutil.rmtree(ws, ignore_errors=True)
 
-    def test_23_unified_six_skills_and_audit_bridge(self) -> None:
+    def test_23_main_entry_and_unified_skills_and_audit_bridge(self) -> None:
         import audit_bridge
         import mcp_server
 
@@ -652,6 +652,7 @@ class SecurityAndEvidenceTestSuite(IsolatedFleetTestCase):
         self.assertEqual(
             skill_dirs,
             [
+                "00bot",
                 "00bot-audit",
                 "00bot-bot",
                 "00bot-copy",
@@ -671,7 +672,7 @@ class SecurityAndEvidenceTestSuite(IsolatedFleetTestCase):
 
         gov = audit_bridge.run_governance_audit(runtime_paths.PACKAGE_ROOT)
         self.assertTrue(gov["ok"], f"Governance errors: {gov['errors']}, warnings: {gov['warnings']}")
-        self.assertEqual(len(gov["checked_skills"]), 6)
+        self.assertEqual(len(gov["checked_skills"]), 7)
         self.assertEqual(gov["errors"], [])
         self.assertEqual(gov["warnings"], [])
 

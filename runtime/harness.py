@@ -1069,6 +1069,7 @@ def bootstrap_harness(with_sample_fleet: bool = True) -> Dict[str, Any]:
             },
         ],
         skills=[
+            "00bot",
             "00bot-bot",
             "00bot-audit",
             "00bot-copy",
@@ -2017,7 +2018,7 @@ def _main(argv: List[str]) -> int:
     p_skills.add_argument("action", nargs="?", default="catalog", choices=["catalog", "route", "context"])
     p_skills.add_argument("--task", default="", help="Task text used for automatic Skill routing")
     p_skills.add_argument("--skill", default="", choices=[
-        "00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec",
+        "00bot", "00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec",
     ], help="Explicit Skill override")
     p_skills.add_argument("--max-chars", type=int, help="Context capsule budget (800-16000, default 4200)")
 

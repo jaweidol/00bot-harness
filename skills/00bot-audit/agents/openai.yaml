@@ -1,7 +1,7 @@
 interface:
-  display_name: "00bot Audit & Doc Governance"
-  short_description: "Focused audits, diff reviews, visual QA and doc governance"
-  default_prompt: "Use $00bot-audit to show available audit/governance subcommands or run a targeted check."
+  display_name: "00bot 审计"
+  short_description: "主动找 Bug，审查代码、图片、性能与项目规范并给出验证建议"
+  default_prompt: "使用 $00bot-audit 主动找 Bug、做代码审查或检查图片质量。"
 
 policy:
   allow_implicit_invocation: true

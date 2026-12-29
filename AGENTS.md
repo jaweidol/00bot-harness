@@ -32,7 +32,7 @@ Infer low-impact details from repository facts. Ask only when missing informatio
 - `runtime/` (`harness.py`, `cli_ux.py`, `autopilot.py`, `autopilot_state.py`, `agent_runners.py`, `factgate_bridge.py`, `audit_bridge.py`, `llm_runner.py`, `mcp_server.py`, and `web_ui.py`) contains the 00bot Python control-plane runtime; Python end-to-end tests live under `tests/python/`.
 - `bin/` contains the single user-facing command dispatcher and compatibility commands.
 - `examples/synthetic-shop/` is the end-to-end fixture and must remain wholly synthetic.
-- `skills/` is the only canonical skill source, organized into six unified progressive-disclosure `00bot-*` packages (`00bot-audit`, `00bot-bot`, `00bot-copy`, `00bot-diagnose`, `00bot-gate`, `00bot-spec`). Initialization copies `skills/00bot-*` directly instead of maintaining a second snapshot.
+- `skills/` is the only canonical skill source, organized into one `00bot` main entry and six unified progressive-disclosure `00bot-*` packages (`00bot-audit`, `00bot-bot`, `00bot-copy`, `00bot-diagnose`, `00bot-gate`, `00bot-spec`). Initialization copies the main entry and `skills/00bot-*` directly instead of maintaining a second snapshot.
 - `templates/default/` contains non-skill files installed by `00bot gate init`. Never make initialization overwrite existing user files.
 
 Use pnpm only. Support the Node range declared in `package.json`.

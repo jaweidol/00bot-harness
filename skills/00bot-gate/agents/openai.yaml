@@ -1,7 +1,7 @@
 interface:
-  display_name: "00bot FactGate Delivery & Repair"
-  short_description: "Verification recipes, risk handoffs and FactGate evidence"
-  default_prompt: "Use $00bot-gate to draft verification checks, review repeated corrections, or validate delivery evidence."
+  display_name: "00bot 验收"
+  short_description: "验证测试、验收证据、修复回归与发布门禁并明确风险项"
+  default_prompt: "使用 $00bot-gate 验证修复、核对验收证据或检查发布门禁。"
 
 policy:
   allow_implicit_invocation: true

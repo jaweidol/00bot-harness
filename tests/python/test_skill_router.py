@@ -41,11 +41,11 @@ class SkillCatalogTests(unittest.TestCase):
                 self.assertEqual({Path(path).name for route in routes.values() for path in route["references"]}, files)
                 self.assertTrue((package / "LICENSE").is_file())
 
-    def test_catalog_is_a_lightweight_menu_for_all_six_skills(self) -> None:
+    def test_catalog_is_a_lightweight_menu_for_main_entry_and_six_skills(self) -> None:
         value = skill_router.catalog(ROOT)
         self.assertEqual(
             [skill["id"] for skill in value["skills"]],
-            ["00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec"],
+            ["00bot", "00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec"],
         )
         self.assertFalse(value["contentLoaded"])
         self.assertNotIn("text", value)
@@ -94,7 +94,7 @@ class SkillCatalogTests(unittest.TestCase):
                     max_chars=1600,
                 )
             self.assertEqual(packet["decision"], "selected")
-            self.assertLessEqual(sum(path.name == "SKILL.md" for path in reads), 7)
+            self.assertLessEqual(sum(path.name == "SKILL.md" for path in reads), 8)
 
 
 class SkillRouteTests(unittest.TestCase):
@@ -153,6 +153,33 @@ class SkillRouteTests(unittest.TestCase):
             ("00bot-gate", "repair"),
         )
         self.assertFalse(decision["contentLoaded"])
+
+    def test_main_entry_dispatches_to_one_specialist_route(self) -> None:
+        cases = {
+            "$00bot 主动找当前项目的 bug": ("00bot-audit", "bugs"),
+            "/00bot 检查图片里的多余手和头身比例": ("00bot-audit", "anatomy"),
+            "$00bot 开发一个登录功能": ("00bot-bot", "auto"),
+            "@00bot 验收修复后的证据": ("00bot-gate", "acceptance"),
+            "$00bot 去掉提示词里的 AI 腔": ("00bot-copy", "tone"),
+        }
+        for task, expected in cases.items():
+            with self.subTest(task=task):
+                decision = skill_router.route(task)
+                self.assertEqual(decision["decision"], "selected", decision)
+                self.assertEqual(
+                    (decision["selected"]["skillId"], decision["selected"]["routeId"]), expected
+                )
+                self.assertEqual(decision["selected"]["mainSkill"], "00bot")
+
+    def test_bare_main_entry_returns_specialist_menu(self) -> None:
+        decision = skill_router.route("$00bot")
+        self.assertEqual(decision["decision"], "menu")
+        self.assertEqual(decision["selected"]["skillId"], "00bot")
+        self.assertIsNone(decision["selected"]["routeId"])
+        self.assertEqual(
+            [item["skillId"] for item in decision["menu"]],
+            ["00bot-audit", "00bot-bot", "00bot-copy", "00bot-diagnose", "00bot-gate", "00bot-spec"],
+        )
 
     def test_chinese_and_english_tasks_route_to_one_primary_skill(self) -> None:
         cases = {

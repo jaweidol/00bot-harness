@@ -20,7 +20,7 @@ function factgateSkillsDirectory(): string {
 function bundledSkillSources(): Array<{ source: string; relativePath: string }> {
   const skillsRoot = factgateSkillsDirectory();
   return readdirSync(skillsRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name.startsWith("00bot-"))
+    .filter((entry) => entry.isDirectory() && (entry.name === "00bot" || entry.name.startsWith("00bot-")))
     .sort((left, right) => left.name.localeCompare(right.name))
     .flatMap((entry) => {
       const skillRoot = resolve(skillsRoot, entry.name);

@@ -5,11 +5,27 @@
   "maxCandidates": 3,
   "skills": [
     {
+      "id": "00bot",
+      "entry": "skills/00bot/SKILL.md",
+      "intent": ["main entry"],
+      "routes": [
+        {
+          "id": "auto",
+          "aliases": ["auto", "main", "00bot", "主入口", "自动路由"],
+          "triggers": ["dispatch", "自动识别", "自动选择能力"],
+          "references": ["skills/00bot/references/router.md"],
+          "mode": "guidance",
+          "priority": 100
+        }
+      ]
+    },
+    {
       "id": "00bot-audit",
       "entry": "skills/00bot-audit/SKILL.md",
       "intent": [
         "audit",
         "find bugs",
+        "主动找",
         "find a bug",
         "bug hunt",
         "bug scan",
@@ -165,7 +181,7 @@
         {
           "id": "bugs",
           "aliases": ["bugs", "bug", "找bug", "查bug", "找缺陷", "排查缺陷", "反证审查"],
-          "triggers": ["find bugs", "find a bug", "bug hunt", "bug scan", "look for bugs", "找 bug", "查 bug", "有哪些 bug", "有哪些bug"],
+          "triggers": ["find bugs", "find a bug", "bug hunt", "bug scan", "look for bugs", "主动找", "找 bug", "查 bug", "有哪些 bug", "有哪些bug"],
           "references": ["skills/00bot-audit/references/counter-review.md", "skills/00bot-audit/references/bug-hunt.md"],
           "referenceTriggers": {
             "skills/00bot-audit/references/counter-review.md": ["--challenge", "challenge bug findings", "反证审查", "排除误报"]
@@ -432,6 +448,7 @@
         "润色",
         "改写",
         "去AI味",
+        "AI 腔",
         "文风体检",
     "合规表述",
     "协作消息",
@@ -474,7 +491,9 @@
             "模板化表达",
             "重复句式",
             "前后文风对比",
-            "文字节奏"
+            "文字节奏",
+            "AI 腔",
+            "提示词"
           ],
           "references": ["skills/00bot-copy/references/tone-check.md"],
           "mode": "read-only",
@@ -592,6 +611,7 @@
         "风险交接",
         "risk handoff",
         "acceptance evidence",
+        "证据",
         "repair case",
         "red green regression",
         "release gate",
@@ -629,7 +649,7 @@
         {
           "id": "acceptance",
           "aliases": ["acceptance", "accept", "验收"],
-          "triggers": ["evidence manifest", "requirement case evidence", "acceptance coverage", "证据清单", "覆盖矩阵"],
+          "triggers": ["evidence manifest", "requirement case evidence", "acceptance coverage", "证据", "验证", "证据清单", "覆盖矩阵"],
           "references": [
             "skills/00bot-gate/references/execution-checklist.md",
             "skills/00bot-gate/references/evidence-and-conclusions.md"

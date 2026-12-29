@@ -419,7 +419,7 @@ Candidate review records can prove that a candidate digest and policy satisfy th
 
 ### 10.5 Initialization
 
-`00bot gate init` checks every destination before writing and refuses partial overwrite. Skills come only from `skills/00bot-*`. A consumer `.agents/skills/` directory is a generated copy.
+`00bot gate init` checks every destination before writing and refuses partial overwrite. Skills come only from `skills/00bot` and `skills/00bot-*`. A consumer `.agents/skills/` directory is a generated copy.
 
 ## 11. Quality-attribute analysis
 

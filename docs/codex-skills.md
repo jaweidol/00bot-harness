@@ -1,6 +1,10 @@
 # Unified `00bot-*` Skills
 
-`00bot gate init --codex` installs the 6 unified `00bot-*` progressive-disclosure skill packages from [`skills/`](../skills) into the consuming project's `.agents/skills/` directory without maintaining a duplicate template snapshot.
+`00bot gate init --codex` installs the `00bot` main entry plus 6 unified `00bot-*` progressive-disclosure specialist packages from [`skills/`](../skills) into the consuming project's `.agents/skills/` directory without maintaining a duplicate template snapshot.
+
+## Main entry
+
+Prefer `$00bot <request>` or `/00bot <request>`. The main entry classifies the request and loads one specialist capsule; without a request it shows a menu. It defaults to concise Chinese, keeps audits, bug discovery, plans and acceptance reviews read-only, and still requires explicit authorization for edits, external calls, pushes or releases.
 
 | Skill | Scope & Progressive-Disclosure Subcommands |
 | --- | --- |
@@ -13,7 +17,7 @@
 
 ## Automatic workflow
 
-Say “Use 00bot to fix pagination” in a host supporting implicit skills or type `$00bot-bot auto fix pagination` in Codex. This is not a new `/00bot` command. Questions, planning and reviews do not authorize implementation. Explicit specialist modes retain their own boundaries.
+Say “Use 00bot to fix pagination” in a host supporting implicit skills or type `$00bot fix pagination` in Codex. The main entry dispatches to `00bot-bot` or another specialist; `$00bot-bot auto fix pagination` remains available for explicit control. Questions, planning and reviews do not authorize implementation. Explicit specialist modes retain their own boundaries.
 
 - For a typo, edit and check the result. For ordinary work, implement the smallest change, trace affected callers and a counterexample, then verify behavior and regressions.
 - Complex changes start with blocking decisions and measurable goals and end with a risk handoff. Only propose a recipe if checks are missing. Challenge critical findings for login, permissions, payments and migrations; self-review is not independent review.

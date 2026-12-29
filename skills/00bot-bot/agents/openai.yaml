@@ -1,7 +1,7 @@
 interface:
-  display_name: "00bot Project Workflow & Fleet"
-  short_description: "Route project changes by risk or manage bot health"
-  default_prompt: "Use $00bot-bot auto to scope a project change, check for regressions and verify the result."
+  display_name: "00bot 开发"
+  short_description: "编排项目开发，按风险安排实现、测试、复核与多 Agent 协作"
+  default_prompt: "使用 $00bot-bot auto 拆分开发任务，明确风险并安排验证。"
 
 policy:
   allow_implicit_invocation: true

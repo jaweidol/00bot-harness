@@ -30,13 +30,22 @@ bash install.sh
 00bot doctor
 ```
 
-> `/00bot-*` 是聊天口令，`00bot ...` 是终端命令，两者不一一对应。若 `00bot audit --help` 没有 `ui`，先在当前仓库运行 `node bin/00bot.js audit ui`，再用 `type -a 00bot` 核对终端是否指向旧安装。
+> `/00bot` 是主聊天口令，`/00bot-*` 是专业口令，`00bot ...` 是终端命令，三者不一一对应。若 `00bot audit --help` 没有 `ui`，先在当前仓库运行 `node bin/00bot.js audit ui`，再用 `type -a 00bot` 核对终端是否指向旧安装。
 
 ---
 
-## 二、聊天框怎么用？（6 大统一技能速查表）
+## 二、聊天框怎么用？（`$00bot` 主入口）
 
-全部技能已收敛为 **6 个 `00bot-*` 入口**。平时直接说大白话即可自动路由；也可以输入斜杠口令精准点名（不带参数输入 `/00bot-audit` 或 `/00bot-copy` 会先展示推荐菜单，不会擅自改文件）：
+推荐只使用一个主入口：**`$00bot`** 或 **`/00bot`**。它会先识别需求，再选择下面六个专业模块；默认简短中文回答，找问题和审查保持只读，不会因为识别出模块就自动改文件。需要精准控制时仍可直接点名专业入口。
+
+```text
+$00bot 主动找当前项目的 bug
+$00bot 检查图片里的多余手和头身比例
+$00bot 开发一个登录功能
+$00bot 验收修复后的证据
+```
+
+全部专业能力仍由 **6 个 `00bot-*` 模块**提供；不带参数输入 `/00bot` 会展示模块菜单，不会擅自改文件：
 
 | 技能入口 | 什么时候用 | 常用口令示例 |
 | :--- | :--- | :--- |
@@ -51,7 +60,7 @@ bash install.sh
 
 用 `/00bot-audit focus src/orders` 只看指定模块和直接影响链，或用 `/00bot-audit diff 复核未提交改动` 检查原问题与新回归。两者是[只读审查范围](docs/codex-skills.zh-CN.md#聚焦体检与-diff-复核)，不是发版门禁。`/00bot-copy review 公开产品定价页` 会按读者和渠道加载适用预设。
 
-聊天直接说 **“使用 00bot 开发一个登录功能”**，或用 `$00bot-bot auto 修复分页问题` 明确指定。[自动编排](docs/codex-skills.zh-CN.md#自动编排)让普通改动留在当前会话，多模块或高风险改动先建议 Factory 分工。有明确授权、验证命令和预算才执行。只想找问题，用 `/00bot-audit bugs`，不会转成修复。
+聊天直接说 **“使用 00bot 开发一个登录功能”**，或用 `$00bot 开发一个登录功能` 让主入口自动选择编排能力；也可用 `$00bot-bot auto 修复分页问题` 明确指定。[自动编排](docs/codex-skills.zh-CN.md#自动编排)让普通改动留在当前会话，多模块或高风险改动先建议 Factory 分工。有明确授权、验证命令和预算才执行。只想找问题，用 `$00bot 主动找 Bug` 或 `/00bot-audit bugs`，不会转成修复。
 
 运行时最多选择一个主流程，显式专项优先。独立路由预览中，未点名 00bot、没有强意图的普通开发请求仍加载 0 份正文。Factory、Autopilot 普通开发任务和配置相应技能的实时 Bot 可直接识别开发目标。预览只显示指引，不执行任务。
 
@@ -66,7 +75,7 @@ bash install.sh
 
 用 `/00bot-audit db MySQL` [审查 InnoDB 事务](docs/codex-skills.zh-CN.md#mysql-事务审计)。助手根据代码和脱敏证据区分锁等待、连接池排队与提交结果未知，不执行 SQL 或压测。单独使用 `/00bot-audit db` 仍是通用数据库审计。
 
-机器可读路由表位于 [skills/skill-routes.json](skills/skill-routes.json)。同一进程内目录扫描会复用带文件签名校验的缓存，避免一次请求重复解析六份 Skill 正文。Factory 的规划、并行构建与独立审查共用一份最多 3,200 字符的胶囊，重试时复用同一前缀。Bot 实时对话最多加载 2,400 字符，Skill 胶囊放在当前用户消息中，系统提示本身保持稳定。运行记录会同时保存路由决策、已加载和省略的参考、原文/注入字符数、节省量、前缀 SHA-256，以及供应商实际返回的输入、缓存读写与输出 Token。
+机器可读路由表位于 [skills/skill-routes.json](skills/skill-routes.json)。同一进程内目录扫描会复用带文件签名校验的缓存，避免一次请求重复解析主入口和六份 Skill 正文。Factory 的规划、并行构建与独立审查共用一份最多 3,200 字符的胶囊，重试时复用同一前缀。Bot 实时对话最多加载 2,400 字符，Skill 胶囊放在当前用户消息中，系统提示本身保持稳定。运行记录会同时保存路由决策、已加载和省略的参考、原文/注入字符数、节省量、前缀 SHA-256，以及供应商实际返回的输入、缓存读写与输出 Token。
 
 ---
 
@@ -172,7 +181,7 @@ bash install.sh
 生命周期由客观证据自动推导，不可人工强改：`planned -> specified -> implemented -> verified -> released`。
 
 ```bash
-# 在业务项目里初始化 .factgate/ 目录、AGENTS.md（加 --codex 同步拷入 6 个 00bot-* 技能）
+# 在业务项目里初始化 .factgate/ 目录、AGENTS.md（加 --codex 同步拷入 00bot 主入口和 6 个 00bot-* 技能）
 00bot gate -C /path/to/your-project init --codex
 
 # 校验当前项目所有版本的文档、OpenSpec、Repair Case 与发布证据链状态

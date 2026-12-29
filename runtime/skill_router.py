@@ -20,9 +20,12 @@ else:
 
 
 MANIFEST = Path("skills/skill-routes.json")
-SKILL_ID = re.compile(r"00bot-[a-z0-9]+(?:-[a-z0-9]+)*")
+SKILL_ID = re.compile(r"00bot(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?")
 ROUTE_ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 EXPLICIT = re.compile(r"(?:^|\s|(?<=[\u3400-\u9fff，。,:：]))[/$@]?(00bot-[a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)")
+MAIN_EXPLICIT = re.compile(
+    r"(?:^|\s|(?<=[\u3400-\u9fff，。,:：]))[/$@](00bot)(?=\s|$|[，。,:：!?？])"
+)
 LATIN_WORD = re.compile(r"[a-z0-9][a-z0-9_-]*")
 TRUNCATION = "\n[excerpt truncated]"
 IMPLEMENTATION = re.compile(
@@ -510,6 +513,101 @@ def catalog(root: Optional[Path] = None) -> dict:
     }
 
 
+def _main_menu(loaded: dict, main: dict) -> dict:
+    """Return a compact menu for the single public `$00bot` entry point."""
+    selected = {
+        "skillId": main["id"],
+        "routeId": None,
+        "entry": main["entry"],
+        "references": [],
+        "mode": "menu",
+        "allowImplementation": False,
+        "score": 0,
+        "matchedTerms": ["00bot"],
+    }
+    menu = [
+        {
+            "skillId": skill["id"],
+            "description": skill["description"][:800],
+            "subcommands": [route["id"] for route in skill["routes"]],
+        }
+        for skill in loaded["skills"]
+        if skill["id"] != main["id"]
+    ]
+    return {
+        "schemaVersion": 1,
+        "decision": "menu",
+        "reason": "00bot main entry needs a task to select a specialist Skill",
+        "selected": selected,
+        "candidates": [selected],
+        "menu": menu,
+        "contentLoaded": False,
+    }
+
+
+def _route_main_entry(
+    query: str,
+    *,
+    root: Optional[Path],
+    loaded: dict,
+    allowed: Optional[set[str]],
+    limit: int,
+) -> dict:
+    """Dispatch an explicit `$00bot` request to one of the specialist routes."""
+    main = next(skill for skill in loaded["skills"] if skill["id"] == "00bot")
+    route_text = query.strip()
+    if route_text:
+        first, _, remainder = route_text.partition(" ")
+        if first.casefold() in {"00bot", "auto", "main"}:
+            route_text = remainder.strip()
+    if not route_text:
+        return _main_menu(loaded, main)
+
+    specialist_allowed = None
+    if allowed is not None:
+        specialist_allowed = set(allowed) - {"00bot"}
+        if not specialist_allowed:
+            specialist_allowed = None
+    decision = route(
+        route_text,
+        root=root,
+        allowed_skill_ids=specialist_allowed,
+        max_candidates=limit,
+    )
+    read_only_signal = bool(
+        REVIEW_ONLY.search(route_text)
+        or INSPECTION.search(route_text)
+        or re.search(r"验收|验证|证据|复核|故障|诊断|\b(?:acceptance|verify|evidence|diagnos[ei])\b", route_text, re.IGNORECASE)
+    )
+    if decision.get("decision") == "none" and read_only_signal:
+        candidate = (decision.get("candidates") or [None])[0]
+        if isinstance(candidate, dict) and candidate.get("skillId") and candidate.get("routeId"):
+            decision = route(
+                route_text,
+                root=root,
+                explicit_skill=candidate["skillId"],
+                allowed_skill_ids=specialist_allowed,
+                max_candidates=limit,
+            )
+    if (
+        _project_change(route_text)
+        and not read_only_signal
+        and (decision.get("decision") != "selected" or not (decision.get("selected") or {}).get("allowImplementation"))
+    ):
+        decision = route(
+            route_text,
+            root=root,
+            allowed_skill_ids=specialist_allowed,
+            max_candidates=limit,
+            project=True,
+        )
+    if isinstance(decision.get("selected"), dict):
+        decision["selected"]["mainSkill"] = "00bot"
+    decision["mainSkill"] = "00bot"
+    decision["reason"] = f"00bot delegated to {decision.get('reason', 'the highest-confidence Skill route')}"
+    return decision
+
+
 def route(
     task: str,
     *,
@@ -536,10 +634,23 @@ def route(
     by_id = {skill["id"]: skill for skill in loaded["skills"]}
 
     explicit_match = EXPLICIT.search(normalized)
+    main_match = MAIN_EXPLICIT.search(normalized)
+    if main_match and (explicit_match is None or main_match.start() <= explicit_match.start()):
+        explicit_match = main_match
     if explicit_match:
         explicit = explicit_match.group(1)
     if explicit and explicit not in by_id:
         raise SkillRoutingError(f"unknown Skill: {explicit}")
+
+    if explicit == "00bot":
+        route_query = normalized[explicit_match.end():] if explicit_match else normalized
+        return _route_main_entry(
+            route_query,
+            root=root,
+            loaded=loaded,
+            allowed=allowed,
+            limit=limit,
+        )
 
     candidates = []
     route_text = normalized[explicit_match.end():] if explicit_match else normalized

@@ -1,13 +1,13 @@
 ---
 name: 00bot-audit
 description: >-
-  故障归并、反证审查与不稳定测试分析。
-  Read-only repository audit, focused module review, independent diff review, proactive bug discovery,
+  主动找 Bug、代码审查、图片质检，以及故障归并、反证审查与不稳定测试分析。
+  Read-only repository audit, proactive bug discovery, code review,
   visual QA (extra hands, proportions, physics, text direction and before/after edits), security boundaries,
   code quality, overengineering, module ownership, frontend UI, SQL and MySQL/InnoDB transactions,
   data lifecycle, performance, batch pipelines, tests and gates. Also supports controlled documentation
   governance of AGENTS.md, Skills, PRODUCT.md, DESIGN.md and DESIGN.json. 用于聚焦体检、变更独立复核、
-  反过度设计、主动找 Bug、图片质检、头身比例与多余手检查，以及工程审计和规范治理；不用于日常功能开发。
+  主动找 Bug、代码审查、图片质检、头身比例与多余手检查，以及工程审计和规范治理；不用于日常功能开发。
 license: MIT
 metadata:
   version: "1.2.0"
@@ -15,7 +15,7 @@ metadata:
 
 # 00bot Audit & Documentation Governance (`00bot-audit`)
 
-本 Skill 提供全栈代码审计、图片质检、重构蓝图设计与规范文档治理工作流。以当前 `SKILL.md` 所在目录作为 `<skill-dir>`，按需读取下方 `references/` 中的专项规程执行任务。
+本 Skill 提供主动找 Bug、代码审查、图片质检、重构蓝图设计与规范文档治理工作流。以当前 `SKILL.md` 所在目录作为 `<skill-dir>`，按需读取下方 `references/` 中的专项规程执行任务。
 
 ## 1. 意图路由与按需加载（Progressive Disclosure）
 

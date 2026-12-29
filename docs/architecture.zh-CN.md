@@ -418,7 +418,7 @@ Repair Case 命令是不受信任的 argv 数组。执行器不使用 shell，�
 
 ### 10.5 初始化
 
-`00bot gate init` 先检查所有目标文件，发现任一冲突就拒绝整体写入。技能只从 `skills/00bot-*` 复制，目标项目中的 `.agents/skills/` 是消费副本。
+`00bot gate init` 先检查所有目标文件，发现任一冲突就拒绝整体写入。技能只从 `skills/00bot` 和 `skills/00bot-*` 复制，目标项目中的 `.agents/skills/` 是消费副本。
 
 ## 11. 质量属性分析
 

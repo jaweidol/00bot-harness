@@ -23,20 +23,20 @@
 ```bash
 cd /path/to/00bot-harness
 
-# Build TypeScript gates, register `00bot` CLI in ~/.local/bin, and sync the 6 unified 00bot-* skills
+# Build TypeScript gates, register `00bot` CLI in ~/.local/bin, and sync the 00bot entry plus 6 specialist skills
 bash install.sh
 
 # Verify Python, Node, FactGate build, and fleet setup
 00bot doctor
 ```
 
-Chat commands start with `/00bot-*`. Terminal commands start with `00bot` and are not one-to-one equivalents. If `00bot audit --help` lacks `ui`, try `node bin/00bot.js audit ui` from this checkout and use `type -a 00bot` to check for an older installation.
+Chat commands use `/00bot` for the main entry or `/00bot-*` for specialist modes. Terminal commands start with `00bot` and are not one-to-one equivalents. If `00bot audit --help` lacks `ui`, try `node bin/00bot.js audit ui` from this checkout and use `type -a 00bot` to check for an older installation.
 
 ---
 
-## 2. Chat Slash / Natural-Language Skills (6 Unified `00bot-*` Packages)
+## 2. Chat Slash / Natural-Language Skills (`$00bot` Main Entry)
 
-All workflows are consolidated into **6 progressive-disclosure skills** (calling `/00bot-audit` or `/00bot-copy` with no arguments opens a read-only recommendation menu first):
+Use **`$00bot`** or **`/00bot`** as the single main entry. It classifies the request and selects one of six progressive-disclosure specialist skills. It prefers concise Chinese, keeps audits and bug discovery read-only, and does not write or publish without explicit authorization. Calling `/00bot` with no task opens the specialist menu.
 
 | Skill | When to Use | Example Invocations |
 | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ All workflows are consolidated into **6 progressive-disclosure skills** (calling
 
 Use `/00bot-audit focus src/orders` to limit a review to a module and its direct dependencies, or `/00bot-audit diff review uncommitted changes` to recheck a change against its baseline. These are [read-only review scopes](docs/codex-skills.md#focused-and-diff-reviews), not release gates. `/00bot-copy review public product pricing` loads guidance for the publication channel.
 
-In chat say **“Use 00bot to implement login”** or explicitly invoke `$00bot-bot auto fix pagination`. The [automatic workflow](docs/codex-skills.md#automatic-workflow) keeps ordinary edits in your session and recommends Factory for multi-area or high-risk changes. Dispatch requires explicit permission, verification and a budget. For investigation alone, `/00bot-audit bugs` stays read-only.
+In chat say **“Use 00bot to implement login”**, invoke `$00bot implement login`, or explicitly invoke `$00bot-bot auto fix pagination`. The [automatic workflow](docs/codex-skills.md#automatic-workflow) keeps ordinary edits in your session and recommends Factory for multi-area or high-risk changes. Dispatch requires explicit permission, verification and a budget. For investigation alone, `$00bot find bugs` or `/00bot-audit bugs` stays read-only.
 
 The runtime selects at most one primary route, prioritizing explicit specialist modes. Standalone routing previews still load no Skill bodies for ordinary coding requests without a 00bot invocation or strong intent. Factory, regular Autopilot runs and suitably configured live bots can recognize project goals directly. Previews show guidance, not execution.
 
@@ -66,7 +66,7 @@ The runtime selects at most one primary route, prioritizing explicit specialist 
 
 Use `/00bot-audit db MySQL` to [review InnoDB transactions](docs/codex-skills.md#mysql-transaction-review) against code and redacted evidence. The review distinguishes lock waits, pool queueing and uncertain commits without running SQL or a load test. `/00bot-audit db` keeps the general database review.
 
-The routing map is [skills/skill-routes.json](skills/skill-routes.json). Catalog scans are cached and invalidated by file signatures so one request does not repeatedly parse all six Skill bodies. Factory runs use a 3,200-character capsule shared across planner, builders and reviewer so retries keep the same prefix. Live bot turns use up to 2,400 characters and place request-specific guidance in the user message while leaving the system prompt stable. Run records include the routing decision, loaded and omitted references, source/context sizes, saved characters and prefix SHA-256 alongside provider-reported input, cache-read, cache-write and output counters.
+The routing map is [skills/skill-routes.json](skills/skill-routes.json). Catalog scans are cached and invalidated by file signatures so one request does not repeatedly parse the main entry and six Skill bodies. Factory runs use a 3,200-character capsule shared across planner, builders and reviewer so retries keep the same prefix. Live bot turns use up to 2,400 characters and place request-specific guidance in the user message while leaving the system prompt stable. Run records include the routing decision, loaded and omitted references, source/context sizes, saved characters and prefix SHA-256 alongside provider-reported input, cache-read, cache-write and output counters.
 
 ---
 
@@ -274,7 +274,7 @@ Human readers only need this `README.md` (or [简体中文说明书](README.zh-C
 - `bin/` — Unified CLI entrypoints (`00bot`, `00bot-autopilot`, `00bot-mcp`).
 - `runtime/` — Python 3 control plane (`harness.py`, `autopilot.py`, `factory.py`, `cli_ux.py`, `mcp_server.py`, `web_ui.py`, `factgate_bridge.py`, `audit_bridge.py`).
 - `src/` & `schemas/` — TypeScript FactGate core validators, lifecycle derivation, and public JSON Schemas.
-- `skills/` — Canonical 6-package `00bot-*` skill tree (`references/*.md` are loaded on-demand by agents, one file per subcommand).
+- `skills/` — Canonical `00bot` main entry plus 6-package `00bot-*` specialist tree (`references/*.md` are loaded on-demand by agents, one file per subcommand).
 - `docs/` — Deep architecture diagrams ([docs/architecture.md](docs/architecture.md), [docs/factgate.md](docs/factgate.md)) plus historical `requirements/` & `evidence/` records verified by `00bot gate check`.
 - `examples/synthetic-shop/` — Synthetic end-to-end fixture used by CI and smoke tests.
 - `tests/` — TypeScript Vitest suites (`tests/*.test.ts`) and Python end-to-end suites (`tests/python/`).

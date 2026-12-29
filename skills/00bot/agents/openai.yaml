@@ -1,0 +1,7 @@
+interface:
+  display_name: "00bot"
+  short_description: "自动识别需求并选择审计、开发、诊断、验收、规范或文案能力"
+  default_prompt: "使用 $00bot 自动判断需求并调用合适的能力，优先用简短中文回答。"
+
+policy:
+  allow_implicit_invocation: true

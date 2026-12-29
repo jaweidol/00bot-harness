@@ -289,7 +289,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
                 "task": {"type": "string", "description": "Task or request to classify"},
                 "skill": {
                     "type": "string",
-                    "description": "Optional explicit 00bot-* Skill override",
+                    "description": "Optional explicit 00bot main or specialist Skill override",
                 },
             },
             "required": ["task"],
@@ -305,7 +305,7 @@ MCP_TOOLS: List[Dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "task": {"type": "string", "description": "Task or request to classify"},
-                "skill": {"type": "string", "description": "Optional explicit 00bot-* Skill override"},
+                "skill": {"type": "string", "description": "Optional explicit 00bot main or specialist Skill override"},
                 "max_chars": {
                     "type": "integer",
                     "minimum": 800,

@@ -1,7 +1,7 @@
 interface:
-  display_name: "00bot Copy & Compliance"
-  short_description: "Copy review, prose-tone checks, drafting & compliance"
-  default_prompt: "Use $00bot-copy to review, polish, or draft user-facing copy, run a prose-tone check, check compliance, or manage COPY_RULES.md."
+  display_name: "00bot 文案"
+  short_description: "润色文案、去除 AI 腔、检查合规与交接表达并保留事实"
+  default_prompt: "使用 $00bot-copy 把提示词和文案改得简短、清楚、中文优先。"
 
 policy:
   allow_implicit_invocation: true

@@ -1,10 +1,20 @@
 # 统一 `00bot-*` 技能体系
 
-`00bot gate init --codex` 会将权威 [`skills/`](../skills) 目录下的 **6 个高内聚渐进式披露 `00bot-*` 技能包**直接安装到目标项目的 `.agents/skills/` 中，仓库内不再维护碎片化微技能或第二份重复模板。
+`00bot gate init --codex` 会将权威 [`skills/`](../skills) 目录下的 **1 个 `00bot` 主入口和 6 个高内聚渐进式披露 `00bot-*` 技能包**直接安装到目标项目的 `.agents/skills/` 中，仓库内不再维护碎片化微技能或第二份重复模板。
+
+## 主入口
+
+推荐只输入 `$00bot <需求>` 或 `/00bot <需求>`。主入口先识别意图，只加载一个最匹配的专业模块；不带需求时显示模块菜单。默认简短中文，审计、找 Bug、计划和验收评估保持只读，修改、外部调用、推送和发布仍需单独授权。
+
+```text
+$00bot 主动找当前项目的 bug
+$00bot 检查图片里的多余手和头身比例
+$00bot 开发一个登录功能
+```
 
 | 技能包 | 核心职责与按需加载子模式（`references/`） |
 | --- | --- |
-| `00bot-audit` | 20 项专项审计（`Mode R` 只读：`health`、`bugs`、`triage`、`flaky`、`security`、`code`、`structure`、`ui`、`db`、`perf`、`pipeline`、`test`、`image`、`anatomy`、`physics`、`image-text`、`image-compare`；`Mode W-Doc` 规范治理：`design-docs`、`agents`、`skill-repo`） |
+| `00bot-audit` | 主动找 Bug、代码审查、图片质检为前三项核心能力；另含 `Mode R` 只读的 `health`、`bugs`、`triage`、`flaky`、`security`、`code`、`structure`、`ui`、`db`、`perf`、`pipeline`、`test`、`image`、`anatomy`、`physics`、`image-text`、`image-compare`，以及 `Mode W-Doc` 规范治理：`design-docs`、`agents`、`skill-repo`。 |
 | `00bot-copy` | 去 AI 味最小改写、面向用户/读者的文稿审校、中文正文文风体检与前后对比、协作状态/交接/Agent 输出规则蒸馏、全文润色、基于代码起草产品手册及 `COPY_RULES.md` 合规规则维护（`review`、`tone`、`collaboration`、`polish`、`draft`、`rules`） |
 | `00bot-bot` | 项目自动编排（`auto`）、四段式单职责机器人设计与四探针验证（`design`、`probe`）、定期维护方案（`maintain`）、巡检（`healthcheck`）、本地 Webhook 面板（`ui`）与 `poteto-mode` 工程纪律 |
 | `00bot-spec` | 需求盲区与量化目标（`interview`、`goal`）、FactGate 版本登记（`version`）与 OpenSpec 变更全周期协调（`explore`、`propose`、`apply`、`archive`） |
@@ -13,7 +23,7 @@
 
 ## 自动编排
 
-在支持隐式技能的聊天中说“使用 00bot 修复列表分页”，或在 Codex 输入 `$00bot-bot auto 修复列表分页`。这是按任务选择步骤，不是新增 `/00bot` 命令。问答、计划和审查不授权改代码。显式专项沿用自己的边界。
+在支持隐式技能的聊天中说“使用 00bot 修复列表分页”，或在 Codex 输入 `$00bot 修复列表分页`。主入口会把任务交给 `00bot-bot` 等专业模块；也可以输入 `$00bot-bot auto 修复列表分页` 精准点名。问答、计划和审查不授权改代码。显式专项沿用自己的边界。
 
 - 小改动：修正错别字后直接检查结果。普通开发：最小实现 → 追踪受影响调用方、找反例 → 验证行为与回归。
 - 复杂需求：先查清关键决策，定义可测目标，最后交接风险。缺验证入口才建议起草配方。登录、权限、支付、迁移等高风险改动增加反证检查；自查不算独立复核。
